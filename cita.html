@@ -44,6 +44,7 @@
   .estado.ok { display:block; background:#DCFCE7; color:var(--success); }
   .estado.no { display:block; background:#FEF3C7; color:#92400E; }
   .estado.err { display:block; background:#FFE4E6; color:var(--danger); }
+  .logo { display:block; height:42px; width:auto; margin:0 0 16px; }
   .marca { text-align:center; color:var(--muted); font-size:.8rem; margin-top:14px; }
   [hidden] { display:none !important; }
 </style>
@@ -51,6 +52,8 @@
 <body>
 <div class="caja">
   <div class="card">
+    <!-- El mismo PNG que lleva el correo de citación (CAP_LOGO_B64): el SVG como imagen no carga sus fuentes. -->
+    <img class="logo" src="img/bionic-logo.png" alt="Bionic Mind" width="110" height="42">
     <div id="cargando"><h1>Cargando tu entrevista…</h1><p class="sub">Un momento.</p></div>
 
     <div id="invalida" hidden>
