@@ -978,8 +978,53 @@ var UI = (function () {
                                            timeZone: 'America/La_Paz' });
   }
 
+  /*
+   * 🔴 CONFIRMAR EN LA PÁGINA, NUNCA CON window.confirm (dic 2026).
+   *
+   * Con el Portal metido en el Sites (un marco de otro origen), Chrome bloquea confirm()
+   * EN SILENCIO y devuelve «no»: «Tomar la sala» se hundía y no pasaba nada, sin cartel ni
+   * error. Esto esconde el botón y pone en su lugar la pregunta con «Sí, …» y «Cancelar».
+   *   o = { pregunta (texto), siHtml (el botón «Sí», con su icono ESCRITO), claseSi, idSi, idNo }
+   *   alConfirmar(botonSi, cerrar) — «cerrar()» saca la pregunta y devuelve el botón.
+   * Un segundo toque mientras pregunta no hace nada. ⚠️ Los botones son type="button": en un
+   * <form> un botón sin tipo lo mandaría.
+   */
+  function confirmarAlLado(btn, o, alConfirmar) {
+    if (!btn || !btn.parentNode) return;
+    if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('confirmar-linea')) return;
+    var caja = document.createElement('div');
+    caja.className = 'confirmar-linea';
+    caja.setAttribute('role', 'group');
+    caja.innerHTML = '<p class="confirmar-pregunta">' + esc(o.pregunta) + '</p>' +
+      '<div class="confirmar-botones">' +
+        '<button type="button" class="' + (o.claseSi || 'btn btn-primario') + '" id="' + o.idSi + '">' + o.siHtml + '</button>' +
+        '<button type="button" class="btn btn-fantasma" id="' + o.idNo + '">Cancelar</button>' +
+      '</div>';
+    caja._boton = btn;
+    btn.parentNode.insertBefore(caja, btn.nextSibling);
+    mostrar(btn, false);
+    var cerrar = function () {
+      if (caja.parentNode) caja.parentNode.removeChild(caja);
+      mostrar(btn, true);
+    };
+    caja.querySelector('#' + o.idNo).onclick = function () { cerrar(); btn.focus(); };
+    var si = caja.querySelector('#' + o.idSi);
+    si.onclick = function () { alConfirmar(si, cerrar); };
+    si.focus();
+  }
+
+  /** Saca toda pregunta abierta dentro de `cont` (al abrir otra cosa en el mismo lugar). */
+  function confirmarCerrar(cont) {
+    if (!cont) return;
+    Array.prototype.forEach.call(cont.querySelectorAll('.confirmar-linea'), function (c) {
+      if (c._boton) mostrar(c._boton, true);
+      if (c.parentNode) c.parentNode.removeChild(c);
+    });
+  }
+
   return { $: $, id: id, esc: esc, mostrar: mostrar, toast: toast, rastro: rastro,
-           hora: hora, avatar: avatar, iniciales: iniciales };
+           hora: hora, avatar: avatar, iniciales: iniciales,
+           confirmarAlLado: confirmarAlLado, confirmarCerrar: confirmarCerrar };
 })();
 
 
@@ -1319,6 +1364,8 @@ var Sala = (function () {
     timerTick: null,
     timerAsis: null,
     enReunion: false,   // apretó "Entrar a la reunión" (ver Sala.alEntrarAReunion)
+    // Sube en cada `salir()`: un pedido que vuelve de la visita ANTERIOR no toca la actual.
+    visita: 0,
     enviando: false,
     genMando: 0,         // sube al cambiar quién conduce: ver `refrescarTrasCambio`
     tomando: null,       // texto del botón mientras viaja un pedido de tomar la sala: ver `botonOcupado`
@@ -1413,6 +1460,14 @@ var Sala = (function () {
     // sonando en una pantalla que ya no muestra nada.
     Audio_.redobleParar();
     UI.mostrar(UI.id('escenario'), false);
+    /*
+     * 🔴 Un pedido colgado de esta sala no puede trabar la próxima (dic 2026): con `enviando`
+     * en true, todo clic de la sala nueva se descartaba en silencio. `visita` sube para que,
+     * cuando ese pedido vuelva, no toque el estado de la sala nueva (ver `accion`).
+     */
+    S.enviando = false;
+    S.tomando = null;
+    S.visita++;
     S.sala = null; S.estado = null;
   }
 
@@ -2707,16 +2762,30 @@ var Sala = (function () {
   function accion(payload, alOk) {
     if (S.enviando) return Promise.resolve();
     S.enviando = true;
+    var visita = S.visita;
     var salioBien = false;
     return API.post(payload)
       .then(function (r) {
         if (!r || !r.ok) { UI.toast((r && r.message) || 'No se pudo completar.', 'error'); return; }
         salioBien = true;
+        if (visita !== S.visita) return;   // ya está en otra sala: lo de esta no se aplica allá
         if (alOk) alOk(r);
         refrescarTrasCambio();
       })
       .catch(function (e) { UI.toast(e.message || 'Error de conexión.', 'error'); })
-      .then(function () { S.enviando = false; return salioBien; });
+      .then(function () { if (visita === S.visita) S.enviando = false; return salioBien; });
+  }
+
+  /*
+   * 🔴 Lo que contestó el servidor al tomar la sala se aplica EN EL ACTO (dic 2026). Antes
+   * se esperaba a la consulta siguiente, y si esa consulta se caía (o la pestaña quedaba
+   * escondida detrás de Meet) el bloque seguía en «Tomando la sala…». Solo el bloque del
+   * mando: el resto de la pantalla lo pone la próxima consulta, como siempre.
+   */
+  function aplicarMando(r) {
+    if (!S.estado || !r || !r.anfitrion) return;
+    S.estado.anfitrion = r.anfitrion;
+    S.estado.soyAnfitrion = !!r.soyAnfitrion;
   }
 
   /*
@@ -2735,13 +2804,17 @@ var Sala = (function () {
    */
   function botonOcupado(id, texto) {
     if (!UI.id(id)) return function () {};
+    var visita = S.visita;
     S.tomando = texto;
     marcarTomando();
-    return function (salioBien) {
+    return function () {
+      if (visita !== S.visita) return;   // salió de la sala mientras viajaba
       S.tomando = null;
       var cont = UI.id('anfitrionCuerpo');
       if (cont) cont.removeAttribute('data-firma');
-      if (!salioBien && S.estado && S.sala) renderAnfitrion();
+      // Salga bien o mal, el bloque se repinta YA: si salió bien, con lo que contestó el
+      // servidor (`aplicarMando`); si no, como estaba. Nunca queda en «Tomando…».
+      if (S.estado && S.sala) renderAnfitrion();
     };
   }
 
@@ -2762,7 +2835,7 @@ var Sala = (function () {
     S.autoTomaResuelta = true;
     var devolver = botonOcupado('btnReclamar', 'Tomando la sala…');
     accion({ accion: 'reclamarAnfitrion', token: Sesion.token, salaId: S.sala.id },
-      function () { UI.toast('Tomó la sala.', 'ok'); }).then(devolver);
+      function (r) { aplicarMando(r); UI.toast('Tomó la sala.', 'ok'); }).then(devolver);
   }
 
   /*
@@ -2770,6 +2843,10 @@ var Sala = (function () {
    * responde "¿es usted?" y esto responde "¿seguro que quiere sacársela a él?", que
    * son dos preguntas distintas. Es una acción sobre el trabajo de otra persona,
    * delante de toda la filial.
+   *
+   * 🔴 La pregunta va EN LA PÁGINA (`UI.confirmarAlLado`), nunca con window.confirm: en el
+   * Sites el navegador la bloqueaba en silencio y el botón no hacía nada (dic 2026).
+   * Guard: verify-tomar-sala.mjs (rechaza todo diálogo del navegador, como el Sites).
    */
   function desplazar() {
     // Un Enter o un clic de más mientras viaja no vuelve a preguntar «¿tomarla?».
@@ -2779,13 +2856,27 @@ var Sala = (function () {
     if (!pass) { UI.toast('Escriba su contraseña.', 'error'); return; }
 
     var quien = (S.estado && S.estado.anfitrion) ? S.estado.anfitrion.nombre : 'el anfitrión actual';
-    if (!window.confirm('La sala la está conduciendo ' + quien + '.\n\n' +
-                        '¿Tomarla usted? ' + quien + ' deja de poder pedir producción.')) return;
+    UI.confirmarAlLado(UI.id('btnDesplazar'), {
+      pregunta: '¿Tomarle la sala a ' + quien + '? Deja de poder pedir producción; la videollamada no se corta.',
+      siHtml: '<span class="material-symbols-rounded">shield_person</span> Sí, tomar la sala',
+      claseSi: 'btn-accion', idSi: 'btnDesplazarSi', idNo: 'btnDesplazarNo'
+    }, desplazarConfirmado);
+  }
 
-    var devolver = botonOcupado('btnDesplazar', 'Tomando la sala…');
+  function desplazarConfirmado() {
+    if (S.enviando || !S.sala) return;
+    var input = UI.id('passAnfitrion');
+    var pass = input ? input.value : '';
+    if (!pass) { UI.toast('Escriba su contraseña.', 'error'); return; }
+    var no = UI.id('btnDesplazarNo');
+    if (no) no.disabled = true;
+    var devolver = botonOcupado('btnDesplazarSi', 'Tomando la sala…');
     accion({ accion: 'reclamarAnfitrion', token: Sesion.token, salaId: S.sala.id,
              password: pass, desplazar: true },
-      function (r) { UI.toast('Tomó la sala' + (r.desplazado ? ' (era de ' + r.desplazado + ')' : '') + '.', 'ok'); })
+      function (r) {
+        aplicarMando(r);
+        UI.toast('Tomó la sala' + (r.desplazado ? ' (era de ' + r.desplazado + ')' : '') + '.', 'ok');
+      })
       .then(devolver);
   }
 
@@ -3553,14 +3644,14 @@ var Equipo = (function () {
    */
   function situ(p) { return p.situacion || (p.estado === 'PRESENTE' ? 'PRESENTE' : 'AUSENTE'); }
   function medido(p) { return p.medido || (p.automatico === 'VALIDADO' ? 'PRESENTE' : 'AUSENTE'); }
-  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente. */
-  function pendiente(p) { return !p.revisado || !!p.entroDespues; }
+  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente; con licencia no. */
+  function pendiente(p) { return situ(p) !== 'LICENCIA' && (!p.revisado || !!p.entroDespues); }
   /** Lo que confirma «Confirmar los N presentes»: presente A TIEMPO según el portal y sin revisar. */
   function confirmable(p) { return !p.revisado && medido(p) === 'PRESENTE' && situ(p) === 'PRESENTE'; }
 
-  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes. */
+  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes → licencias. */
   // ENTRANDO: está en la sala y todavía no completó su minuto. Se mira, pero no apura.
-  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3 };
+  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3, LICENCIA: 4 };
   function peso(p) { return p.entroDespues ? 0 : (PESO[situ(p)] || 1); }
   function orden(a, b) {
     if (peso(a) !== peso(b)) return peso(a) - peso(b);
@@ -3621,6 +3712,12 @@ var Equipo = (function () {
 
   function linea(d, p, s) {
     var partes = [];
+    if (s === 'LICENCIA') {
+      partes.push('Con licencia');
+      if (p.guardando) partes.push('<span class="eq-guardando">guardando…</span>');
+      else if (p.revisado) partes.push('<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>');
+      return partes.join(' · ');
+    }
     if (s === 'ENTRANDO') partes.push('En la sala desde las <span class="eq-hora">' + UI.hora(p.ingreso) + '</span> · se está registrando');
     else if (p.ingreso) partes.push('<span class="eq-hora">Ingreso ' + UI.hora(p.ingreso) + '</span>');
     else if (s === 'SIN_ENTRAR') partes.push('Todavía no entró a la sala');
@@ -3675,11 +3772,13 @@ var Equipo = (function () {
             (c.abierto[p.email] ? ' <button type="button" class="eq-link" data-expandir="' + e + '">cerrar</button>' : '') + '</div>' +
           '<div class="eq-linea">' + linea(d, p, s) + '</div>' +
         '</div>' +
-        (edita
-          ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
-              (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
-          : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
-              ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>') +
+        (s === 'LICENCIA'
+          ? '<div class="eq-botones"><span class="chip chip-azul" data-lic-chip>Licencia</span></div>'
+          : (edita
+              ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
+                  (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
+              : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
+                  ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>')) +
       '</div>';
 
     // 🔴 La franja roja de «entró después» (decisión 23). No se corrige sola: el jefe decide.
@@ -3720,9 +3819,9 @@ var Equipo = (function () {
     } else if (p.observacion) {
       html += '<div class="eq-obs"><span class="material-symbols-rounded">edit_note</span><span>' +
         '<strong>Observación:</strong> «' + UI.esc(p.observacion) + '» <span class="eq-lave">· La ve la persona</span></span>' +
-        (edita && s !== 'SIN_ENTRAR' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
+        (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
       '</div>';
-    } else if (edita && s !== 'SIN_ENTRAR') {
+    } else if (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA') {
       html += '<button type="button" class="eq-link eq-mas" data-observar="' + e + '">+ Observación</button>';
     }
     return html + '</div>';
@@ -4127,10 +4226,16 @@ var Equipo = (function () {
       chip(cuenta('ENTRANDO'), 'entrando', 'entrando', 'chip-azul') +
       chip(cuenta('SIN_ENTRAR'), 'sin entrar', 'sin entrar', '') +
       chip(ausentes, 'ausente', 'ausentes', 'chip-rojo') +
+      chip(cuenta('LICENCIA'), 'con licencia', 'con licencia', 'chip-azul') +
       '<span class="chip">' + pend + ' sin revisar</span>';
-    UI.id('equipoAviso').innerHTML = r.puedeEditar ? '' :
-      '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span><span>' +
-      UI.esc(r.motivoCerrado || '') + '</span></div>';
+    UI.id('equipoAviso').innerHTML =
+      (r.licenciasIlegibles
+        ? '<div class="aviso aviso-error" data-lic-ilegibles><span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron leer las licencias. La lista no puede mostrar quién tiene licencia.</span></div>'
+        : '') +
+      (r.puedeEditar ? '' :
+        '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span><span>' +
+        UI.esc(r.motivoCerrado || '') + '</span></div>');
 
     var n = UI.id('pestEquipoN');
     n.textContent = pend ? pend + ' sin revisar' : '';
@@ -4377,9 +4482,14 @@ var Asistencia = (function () {
     var faltan = Equipo.pendientes('asis');
     UI.id('verifSubtitulo').innerHTML = r.personas.length + ' en su equipo · ' +
       (faltan ? '<b>' + faltan + ' sin revisar</b>' : 'todos revisados');
-    UI.id('verifAviso').innerHTML = r.puedeEditar ? '' :
-      '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span>' +
-      '<span>' + UI.esc(r.motivoCerrado) + '</span></div>';
+    UI.id('verifAviso').innerHTML =
+      (r.licenciasIlegibles
+        ? '<div class="aviso aviso-error" data-lic-ilegibles><span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron leer las licencias. La lista no puede mostrar quién tiene licencia.</span></div>'
+        : '') +
+      (r.puedeEditar ? '' :
+        '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span>' +
+        '<span>' + UI.esc(r.motivoCerrado) + '</span></div>');
   }
 
   /*
@@ -4391,13 +4501,15 @@ var Asistencia = (function () {
   function cargarVerif(desdeControles) {
     var fecha = desdeControles ? (UI.id('verifFecha').value || '') : '';
     var turno = desdeControles ? (UI.id('verifTurno').value || '') : '';
-    API.get({ accion: 'verificacion', token: Sesion.token, fecha: fecha, turno: turno })
-      .then(pintarVerif)
+    var tok = Sesion.token;
+    API.get({ accion: 'verificacion', token: tok, fecha: fecha, turno: turno })
+      .then(function (r) { if (!Sesion.token || Sesion.token !== tok) return; pintarVerif(r); })
       /*
        * 🔴 El fallo NO se traga: el jefe no puede quedarse mirando una pantalla sin
        * lista sin saber si no tiene gente a cargo o si no se pudo cargar.
        */
       .catch(function (e) {
+        if (!Sesion.token || Sesion.token !== tok) return;
         var caja = UI.id('verifCaja');
         caja.setAttribute('data-listo', 'error');
         UI.mostrar(caja, true);
@@ -4413,14 +4525,18 @@ var Asistencia = (function () {
 
   function cargar() {
     cargarVerif();
+    Licencias.cargarEquipo();
     var cont = UI.id('asistenciaTabla');
     cont.innerHTML = '<div class="vacio"><span class="material-symbols-rounded">hourglass_top</span>Cargando…</div>';
-    API.get({ accion: 'asistencia', token: Sesion.token, limite: 300 })
+    var tok = Sesion.token;
+    API.get({ accion: 'asistencia', token: tok, limite: 300 })
       .then(function (r) {
+        if (!Sesion.token || Sesion.token !== tok) return;
         if (!r || !r.ok) { cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; return; }
         pintar(r.logs);
       })
       .catch(function (e) {
+        if (!Sesion.token || Sesion.token !== tok) return;
         cont.innerHTML = '<div class="vacio"><span class="material-symbols-rounded">error</span>' +
           UI.esc(e.message || 'Error de conexión.') + '</div>';
       });
@@ -4664,6 +4780,7 @@ var Reuniones = (function () {
     var pausada = !!(x && x.estado === 'pausada');
     UI.mostrar(UI.id('reuPausar'), !!x && !pausada);
     UI.mostrar(UI.id('reuReactivar'), pausada);
+    UI.confirmarCerrar(UI.id('reuForm'));   // una pregunta que quedó abierta en la reunión anterior
     UI.mostrar(UI.id('reuBorrar'), !!x);
     aviso('reuFormAviso');
     pintarImagen();
@@ -4735,8 +4852,6 @@ var Reuniones = (function () {
   function cambiarEstado(estado) {
     var id = R.editando;
     if (!id || id === 'nueva' || R.enviando) return;
-    if (estado === 'borrada' && !window.confirm('¿Borrar esta reunión? Deja de aparecer en «Salas», y si usa el Meet ' +
-        'del Portal, su reunión del calendario se cancela mañana.')) return;
     R.enviando = true;
     API.post({ accion: 'reunionEstado', token: Sesion.token, id: id, estado: estado })
       .then(function (r) {
@@ -4948,11 +5063,31 @@ var Reuniones = (function () {
       });
   }
 
+  /* La pregunta va EN LA PÁGINA, nunca con window.confirm (ver `UI.confirmarAlLado`). */
+  function preguntarQuitarImagen() {
+    var x = reunionActual();
+    if (!x || R.enviando) return;
+    UI.confirmarAlLado(UI.id('reuImagenQuitar'), {
+      pregunta: '¿Quitar la imagen? La tarjeta vuelve a mostrar ' +
+        (Dashboard.portada(x.id) ? 'el escudo de siempre.' : 'el ícono.'),
+      siHtml: '<span class="material-symbols-rounded">delete</span> Sí, quitarla',
+      claseSi: 'btn btn-peligro', idSi: 'reuImagenQuitarSi', idNo: 'reuImagenQuitarNo'
+    }, function (si, cerrar) { cerrar(); quitarImagen(); });
+  }
+
+  function preguntarBorrar() {
+    if (!R.editando || R.editando === 'nueva' || R.enviando) return;
+    UI.confirmarAlLado(UI.id('reuBorrar'), {
+      pregunta: '¿Borrar esta reunión? Deja de aparecer en «Salas», y si usa el Meet del Portal, ' +
+        'su reunión del calendario se cancela mañana.',
+      siHtml: '<span class="material-symbols-rounded">delete</span> Sí, borrarla',
+      claseSi: 'btn btn-peligro', idSi: 'reuBorrarSi', idNo: 'reuBorrarNo'
+    }, function (si, cerrar) { cerrar(); cambiarEstado('borrada'); });
+  }
+
   function quitarImagen() {
     var x = reunionActual();
     if (!x || R.enviando) return;
-    if (!window.confirm('¿Quitar la imagen? La tarjeta vuelve a mostrar ' +
-        (Dashboard.portada(x.id) ? 'el escudo de siempre.' : 'el ícono.'))) return;
     R.enviando = true;
     API.post({ accion: 'reunionImagenQuitar', token: Sesion.token, id: x.id })
       .then(function (r) {
@@ -4994,12 +5129,12 @@ var Reuniones = (function () {
     UI.id('reuCancelar').addEventListener('click', cerrar);
     UI.id('reuPausar').addEventListener('click', function () { cambiarEstado('pausada'); });
     UI.id('reuReactivar').addEventListener('click', function () { cambiarEstado('activa'); });
-    UI.id('reuBorrar').addEventListener('click', function () { cambiarEstado('borrada'); });
+    UI.id('reuBorrar').addEventListener('click', preguntarBorrar);
     UI.id('btnIngresoGuardar').addEventListener('click', guardarIngreso);
     UI.id('reuImagenArchivo').addEventListener('change', function (ev) {
       subirImagen(ev.target.files && ev.target.files[0]);
     });
-    UI.id('reuImagenQuitar').addEventListener('click', quitarImagen);
+    UI.id('reuImagenQuitar').addEventListener('click', preguntarQuitarImagen);
     UI.id('reuFilial').addEventListener('change', function () { pintarOrgs([]); });
     Array.prototype.forEach.call(document.querySelectorAll('input[name="reuAud"], input[name="reuModo"]'), function (r) {
       r.addEventListener('change', alCambiarOpciones);
@@ -5014,6 +5149,674 @@ var Reuniones = (function () {
   }
 
   return { activar: function () { cerrar(); cargar(); }, conectar: conectar };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Licencias — aviso/justificación propia, gestión de equipo y visor (dic 2026)
+   ══════════════════════════════════════════════════════════════════════════ */
+var Licencias = (function () {
+  var TURNO_TXT = { 'DIA': 'Día entero', 'MAÑANA': 'Mañana', 'TARDE': 'Tarde' };
+  var COMP_ACHICAR_DESDE = Math.round(1.5 * 1024 * 1024);
+  var COMP_MAX_BYTES = 3 * 1024 * 1024;
+  var COMP_LADO_MAX = 1600;
+
+  var L = {
+    gen: 0,
+    pendientes: 0,
+    enviandoJust: {},
+    cargandoPanel: false,
+    hoy: '',
+    personas: [],
+    licencias: [],
+    guardando: false,
+    confirmarAnular: null,
+    anulando: {},
+    visorUrl: null,
+    visorReq: 0,
+    cargandoVisor: false
+  };
+
+  function fechaCorta(ymd) {
+    var p = String(ymd || '').split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(ymd || '');
+  }
+
+  function rangoFechas(desde, hasta) {
+    var d = fechaCorta(desde), h = fechaCorta(hasta);
+    return !h || d === h ? d : d + ' al ' + h;
+  }
+
+  function turnoTxt(t) {
+    return TURNO_TXT[String(t || '').toUpperCase()] || String(t || '');
+  }
+
+  function ponerError(el, msg) {
+    if (!el) return;
+    el.textContent = msg || '';
+    UI.mostrar(el, !!msg);
+  }
+
+  function mostrarAviso(n) {
+    var cant = Number(n) || 0;
+    L.pendientes = cant;
+    var tit = UI.id('licAvisoTitulo');
+    if (tit) {
+      tit.textContent = cant === 1
+        ? 'Tiene una licencia sin justificar'
+        : 'Tiene ' + cant + ' licencias sin justificar';
+    }
+    UI.mostrar(UI.id('licAviso'), cant > 0);
+  }
+
+  function leerComoBase64(file) {
+    return new Promise(function (ok, mal) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var res = String(fr.result || '');
+        var idx = res.indexOf(',');
+        ok(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      fr.onerror = function () { mal(new Error('No se pudo leer el archivo.')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function abrirImagen(src) {
+    return new Promise(function (ok, mal) {
+      var im = new Image();
+      im.onload = function () { ok(im); };
+      im.onerror = function () { mal(new Error('No se pudo abrir la imagen.')); };
+      im.src = src;
+    });
+  }
+
+  function bytesDeBase64(b64) {
+    return Math.floor(String(b64 || '').length * 3 / 4);
+  }
+
+  /**
+   * Prepara el comprobante antes de enviarlo:
+   *  - Sin archivo → null.
+   *  - PDF > 3 MB → error; PDF ≤ 3 MB → bytes exactos en base64.
+   *  - Imagen ≤ 1,5 MB → bytes exactos en base64.
+   *  - Imagen > 1,5 MB → redibujada en canvas (lado máx 1600 px) como JPEG calidad 0,8
+   *    (bajando calidad si aún pasa 3 MB) y nombre terminado en .jpg.
+   */
+  function prepararComprobante(file) {
+    if (!file) return Promise.resolve(null);
+    var nomOrig = String(file.name || '').trim();
+    var esPdf = file.type === 'application/pdf' || /\.pdf$/i.test(nomOrig);
+    var esImg = file.type === 'image/jpeg' || file.type === 'image/png' || /\.(jpe?g|png)$/i.test(nomOrig);
+    if (!esPdf && !esImg) {
+      return Promise.reject(new Error('El comprobante tiene que ser una foto (JPG o PNG) o un PDF.'));
+    }
+    if (esPdf) {
+      if (file.size > COMP_MAX_BYTES) {
+        return Promise.reject(new Error('El archivo pesa más de 3 MB.'));
+      }
+      return leerComoBase64(file).then(function (b64) {
+        return { datos: b64, nombre: nomOrig || 'comprobante.pdf' };
+      });
+    }
+    if (file.size <= COMP_ACHICAR_DESDE) {
+      return leerComoBase64(file).then(function (b64) {
+        return { datos: b64, nombre: nomOrig || 'comprobante.jpg' };
+      });
+    }
+    var url = URL.createObjectURL(file);
+    return abrirImagen(url).then(function (im) {
+      var w = im.naturalWidth, h = im.naturalHeight;
+      if (!w || !h) throw new Error('No se pudo preparar la imagen.');
+      var k = Math.min(1, COMP_LADO_MAX / Math.max(w, h));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(im, 0, 0, c.width, c.height);
+
+      var q = 0.8;
+      var b64 = '';
+      while (q >= 0.2) {
+        var du = c.toDataURL('image/jpeg', q);
+        b64 = du.slice(du.indexOf(',') + 1);
+        if (bytesDeBase64(b64) <= COMP_MAX_BYTES) break;
+        q = Math.round((q - 0.1) * 10) / 10;
+      }
+      if (bytesDeBase64(b64) > COMP_MAX_BYTES) {
+        throw new Error('El archivo pesa más de 3 MB.');
+      }
+      var nomJpg = (nomOrig ? nomOrig.replace(/\.[^.]+$/, '') : 'comprobante') + '.jpg';
+      return { datos: b64, nombre: nomJpg };
+    }).then(function (r) { URL.revokeObjectURL(url); return r; },
+            function (e) { URL.revokeObjectURL(url); throw e; });
+  }
+
+  function pintarPanel(licencias) {
+    var cuerpo = UI.id('licPanelCuerpo');
+    if (!cuerpo) return;
+    var lista = licencias || [];
+    if (!lista.length) {
+      cuerpo.innerHTML = '<p class="lic-vacio">No tiene licencias registradas en el último mes.</p>';
+      return;
+    }
+    var pendientes = lista.filter(function (l) { return !l.justificada; });
+    var justificadas = lista.filter(function (l) { return !!l.justificada; });
+    var html = '';
+
+    if (pendientes.length) {
+      html += '<div><div class="lic-sec-tit">Pendientes de justificar</div>' +
+        pendientes.map(function (l) {
+          var idEsc = UI.esc(l.id);
+          var idMot = 'licMot-' + idEsc;
+          var idArch = 'licArch-' + idEsc;
+          return '<div class="lic-pend-card" data-lic-pend="' + idEsc + '">' +
+            '<div class="lic-card-cab">' +
+              '<div>' +
+                '<div class="lic-card-fechas">' + UI.esc(rangoFechas(l.desde, l.hasta)) + ' · ' + UI.esc(turnoTxt(l.turno)) + '</div>' +
+                (l.marcadaPor ? '<div class="lic-card-meta">Marcada por ' + UI.esc(l.marcadaPor) + '</div>' : '') +
+              '</div>' +
+              '<span class="chip chip-ambar">Sin justificar</span>' +
+            '</div>' +
+            '<div class="campo">' +
+              '<label for="' + idMot + '">Motivo</label>' +
+              '<textarea id="' + idMot + '" data-lic-motivo rows="3" maxlength="500" placeholder="Explique el motivo de la licencia"></textarea>' +
+            '</div>' +
+            '<div class="campo">' +
+              '<label for="' + idArch + '">Adjuntar comprobante</label>' +
+              '<input id="' + idArch + '" class="lic-archivo-input" type="file" data-lic-archivo accept="image/jpeg,image/png,application/pdf">' +
+            '</div>' +
+            '<div class="lic-error oculto" data-lic-error></div>' +
+            '<div class="lic-pend-acc">' +
+              '<button type="button" class="btn btn-primario" data-lic-enviar>Enviar</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+    }
+
+    if (justificadas.length) {
+      html += '<div><div class="lic-sec-tit">Justificadas</div>' +
+        justificadas.map(function (l) {
+          var idEsc = UI.esc(l.id);
+          return '<div class="lic-mia-card" data-lic-mia="' + idEsc + '">' +
+            '<div class="lic-card-cab">' +
+              '<div class="lic-card-fechas">' + UI.esc(rangoFechas(l.desde, l.hasta)) + ' · ' + UI.esc(turnoTxt(l.turno)) + '</div>' +
+              '<span class="chip chip-verde"><span class="material-symbols-rounded">check_circle</span> Justificada</span>' +
+            '</div>' +
+            '<p class="lic-card-meta"><strong>Motivo:</strong> ' + UI.esc(l.motivo) + '</p>' +
+            (l.comprobante
+              ? '<div><button type="button" class="btn" data-lic-ver="' + idEsc + '">' +
+                  '<span class="material-symbols-rounded">visibility</span> Ver comprobante</button></div>'
+              : '') +
+          '</div>';
+        }).join('') +
+      '</div>';
+    }
+
+    cuerpo.innerHTML = html;
+  }
+
+  function abrirPanel() {
+    var panel = UI.id('licPanel');
+    var cuerpo = UI.id('licPanelCuerpo');
+    var btnAbrir = UI.$('[data-lic-justificar-abrir]');
+    if (!panel || !cuerpo || !Sesion.token || L.cargandoPanel) return;
+    L.cargandoPanel = true;
+    if (btnAbrir) btnAbrir.disabled = true;
+    var gen = L.gen;
+    API.get({ accion: 'misLicencias', token: Sesion.token })
+      .then(function (r) {
+        if (!Sesion.token || L.gen !== gen) return;
+        if (!r || !r.ok) {
+          cuerpo.innerHTML = '<div class="lic-error">' + UI.esc((r && r.message) || 'No se pudieron cargar sus licencias.') + '</div>';
+          UI.mostrar(panel, true);
+          return;
+        }
+        mostrarAviso(r.pendientes);
+        pintarPanel(r.licencias);
+        UI.mostrar(panel, true);
+      })
+      .catch(function (e) {
+        if (!Sesion.token || L.gen !== gen) return;
+        cuerpo.innerHTML = '<div class="lic-error">' + UI.esc((e && e.message) || 'Error de conexión') + '</div>';
+        UI.mostrar(panel, true);
+      })
+      .then(function () {
+        L.cargandoPanel = false;
+        if (btnAbrir) btnAbrir.disabled = false;
+      });
+  }
+
+  function cerrarPanel() {
+    UI.mostrar(UI.id('licPanel'), false);
+  }
+
+  function enviarJustificacion(bloque, btn) {
+    var id = bloque.getAttribute('data-lic-pend');
+    if (!id || L.enviandoJust[id] || !Sesion.token) return;
+    var errEl = bloque.querySelector('[data-lic-error]');
+    var motEl = bloque.querySelector('textarea[data-lic-motivo]');
+    var archEl = bloque.querySelector('input[type="file"][data-lic-archivo]');
+    var motivo = String((motEl && motEl.value) || '').trim();
+    ponerError(errEl, '');
+
+    if (!motivo) {
+      ponerError(errEl, 'Escriba el motivo de la licencia.');
+      if (motEl) motEl.focus();
+      return;
+    }
+
+    var file = archEl && archEl.files && archEl.files[0] ? archEl.files[0] : null;
+    L.enviandoJust[id] = true;
+    if (btn) btn.disabled = true;
+    var gen = L.gen;
+
+    prepararComprobante(file)
+      .then(function (comp) {
+        if (!Sesion.token || L.gen !== gen) return null;
+        return API.post({
+          accion: 'licenciaJustificar',
+          token: Sesion.token,
+          id: id,
+          motivo: motivo,
+          comprobante: comp
+        });
+      })
+      .then(function (r) {
+        if (!r || !Sesion.token || L.gen !== gen) return;
+        if (!r.ok) {
+          ponerError(errEl, r.message || 'No se pudo enviar la justificación.');
+          return;
+        }
+        UI.toast('Justificación enviada.', 'ok');
+        mostrarAviso(r.pendientes);
+        pintarPanel(r.licencias);
+        if (!r.pendientes) cerrarPanel();
+      })
+      .catch(function (e) {
+        if (!Sesion.token || L.gen !== gen) return;
+        ponerError(errEl, (e && e.message) || 'Error de conexión');
+      })
+      .then(function () {
+        delete L.enviandoJust[id];
+        if (btn && btn.isConnected) btn.disabled = false;
+      });
+  }
+
+  /* ── El jefe: caja de licencias en Asistencia ────────────────────────── */
+
+  function poblarPersonas(personas) {
+    var sel = UI.id('licPersona');
+    if (!sel) return;
+    var previo = sel.value;
+    var formAbierto = !UI.id('licForm').classList.contains('oculto');
+    sel.innerHTML = (personas || []).map(function (p) {
+      return '<option value="' + UI.esc(p.email) + '">' + UI.esc(p.nombre) + '</option>';
+    }).join('');
+    if (formAbierto && previo && (personas || []).some(function (p) { return p.email === previo; })) {
+      sel.value = previo;
+    }
+  }
+
+  function pintarListaEquipo() {
+    var cont = UI.id('licLista');
+    if (!cont) return;
+    var lista = L.licencias || [];
+    if (!lista.length) {
+      cont.innerHTML = '<p class="lic-vacio">No hay licencias registradas para su equipo.</p>';
+      return;
+    }
+    cont.innerHTML = lista.map(function (l) {
+      var idEsc = UI.esc(l.id);
+      var conf = L.confirmarAnular === l.id;
+      var acc = '';
+      if (l.comprobante) {
+        acc += '<button type="button" class="btn lic-btn-sm" data-lic-ver="' + idEsc + '">' +
+          '<span class="material-symbols-rounded">visibility</span> Ver comprobante</button>';
+      }
+      if (l.puedeAnular) {
+        if (conf) {
+          acc += '<span class="lic-confirmar-anular">' +
+            '<span class="lic-conf-txt">¿Anular?</span>' +
+            '<button type="button" class="btn btn-peligro lic-btn-sm" data-lic-anular-si="' + idEsc + '">Sí, anular</button>' +
+            '<button type="button" class="btn lic-btn-sm" data-lic-anular-no="' + idEsc + '">No</button>' +
+          '</span>';
+        } else {
+          acc += '<button type="button" class="btn btn-peligro lic-btn-sm" data-lic-anular="' + idEsc + '">' +
+            '<span class="material-symbols-rounded">delete</span> Anular</button>';
+        }
+      }
+      return '<div class="lic-fila" data-lic-fila="' + idEsc + '">' +
+        '<div class="lic-fila-info">' +
+          '<div class="lic-fila-cab">' +
+            '<span class="lic-fila-nom">' + UI.esc(l.nombre) + '</span>' +
+            (l.justificada
+              ? '<span class="chip chip-verde"><span class="material-symbols-rounded">check_circle</span> Justificada</span>'
+              : '<span class="chip chip-ambar">Sin justificar</span>') +
+          '</div>' +
+          '<div class="lic-fila-rango">' + UI.esc(rangoFechas(l.desde, l.hasta)) + ' · ' + UI.esc(turnoTxt(l.turno)) + '</div>' +
+          (l.justificada && l.motivo ? '<div class="lic-fila-motivo"><strong>Motivo:</strong> ' + UI.esc(l.motivo) + '</div>' : '') +
+        '</div>' +
+        (acc ? '<div class="lic-fila-acc">' + acc + '</div>' : '') +
+      '</div>';
+    }).join('');
+  }
+
+  function aplicarEquipo(r) {
+    var caja = UI.id('licCaja');
+    if (!caja) return;
+    if (!r || !r.ok || !r.personas || !r.personas.length) {
+      L.personas = [];
+      L.licencias = [];
+      UI.mostrar(caja, false);
+      UI.mostrar(UI.id('licForm'), false);
+      var listaEl = UI.id('licLista');
+      if (listaEl) listaEl.innerHTML = '';
+      return;
+    }
+    L.hoy = r.hoy || '';
+    L.personas = r.personas;
+    L.licencias = r.licencias || [];
+    if (L.confirmarAnular && !L.licencias.some(function (x) { return x.id === L.confirmarAnular && x.puedeAnular; })) {
+      L.confirmarAnular = null;
+    }
+    poblarPersonas(L.personas);
+    pintarListaEquipo();
+    UI.mostrar(caja, true);
+  }
+
+  function cargarEquipo() {
+    if (!Sesion.token) return;
+    var gen = L.gen;
+    API.get({ accion: 'licenciasEquipo', token: Sesion.token })
+      .then(function (r) {
+        if (!Sesion.token || L.gen !== gen) return;
+        aplicarEquipo(r);
+      })
+      .catch(function () {
+        if (!Sesion.token || L.gen !== gen) return;
+      });
+  }
+
+  function abrirForm() {
+    var form = UI.id('licForm');
+    if (!form) return;
+    var estabaOculto = form.classList.contains('oculto');
+    poblarPersonas(L.personas);
+    if (estabaOculto) {
+      if (L.hoy) {
+        UI.id('licDesde').value = L.hoy;
+        UI.id('licHasta').value = L.hoy;
+      }
+      UI.id('licTurno').value = 'DIA';
+      ponerError(form.querySelector('[data-lic-error]'), '');
+    }
+    UI.mostrar(form, true);
+    var sel = UI.id('licPersona');
+    if (sel) sel.focus();
+  }
+
+  function cerrarForm() {
+    var form = UI.id('licForm');
+    if (!form) return;
+    ponerError(form.querySelector('[data-lic-error]'), '');
+    UI.mostrar(form, false);
+  }
+
+  function guardarLicencia(ev) {
+    if (ev) ev.preventDefault();
+    if (L.guardando || !Sesion.token) return;
+    var form = UI.id('licForm');
+    var errEl = form.querySelector('[data-lic-error]');
+    var btn = form.querySelector('button[data-lic-guardar]');
+    var email = UI.id('licPersona').value;
+    var desde = UI.id('licDesde').value;
+    var hasta = UI.id('licHasta').value;
+    var turno = UI.id('licTurno').value;
+    ponerError(errEl, '');
+
+    L.guardando = true;
+    if (btn) btn.disabled = true;
+    var gen = L.gen;
+    API.post({
+      accion: 'licenciaMarcar',
+      token: Sesion.token,
+      email: email,
+      desde: desde,
+      hasta: hasta,
+      turno: turno
+    }).then(function (r) {
+      if (!Sesion.token || L.gen !== gen) return;
+      if (!r || !r.ok) {
+        ponerError(errEl, (r && r.message) || 'No se pudo guardar la licencia.');
+        return;
+      }
+      UI.toast('Licencia marcada.', 'ok');
+      cerrarForm();
+      aplicarEquipo(r);
+      var fv = UI.id('verifFecha') && UI.id('verifFecha').value;
+      if (fv && desde <= fv && (!hasta || hasta >= fv)) Asistencia.cargarVerif(true);
+    }).catch(function (e) {
+      if (!Sesion.token || L.gen !== gen) return;
+      ponerError(errEl, (e && e.message) || 'Error de conexión');
+    }).then(function () {
+      L.guardando = false;
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  function anularLicencia(id, btn) {
+    if (!id || L.anulando[id] || !Sesion.token) return;
+    L.anulando[id] = true;
+    if (btn) btn.disabled = true;
+    var gen = L.gen;
+    API.post({ accion: 'licenciaAnular', token: Sesion.token, id: id })
+      .then(function (r) {
+        if (!Sesion.token || L.gen !== gen) return;
+        if (!r || !r.ok) {
+          UI.toast((r && r.message) || 'No se pudo anular la licencia.', 'error');
+          return;
+        }
+        L.confirmarAnular = null;
+        UI.toast('Licencia anulada.', 'ok');
+        aplicarEquipo(r);
+        Asistencia.cargarVerif(true);
+      })
+      .catch(function (e) {
+        if (!Sesion.token || L.gen !== gen) return;
+        UI.toast((e && e.message) || 'Error de conexión', 'error');
+      })
+      .then(function () {
+        delete L.anulando[id];
+        if (btn && btn.isConnected) btn.disabled = false;
+      });
+  }
+
+  /* ── Visor del comprobante (adentro de la página, nunca otra pestaña) ── */
+
+  function liberarVisorUrl() {
+    if (!L.visorUrl) return;
+    try { URL.revokeObjectURL(L.visorUrl); } catch (e) {}
+    L.visorUrl = null;
+  }
+
+  function base64ABlob(b64, tipo) {
+    var limpio = String(b64 || '').replace(/\s+/g, '');
+    var bin = atob(limpio);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: tipo || 'application/octet-stream' });
+  }
+
+  function cerrarVisor() {
+    L.visorReq++;
+    liberarVisorUrl();
+    var cuerpo = UI.id('licVisorCuerpo');
+    if (cuerpo) cuerpo.innerHTML = '';
+    UI.mostrar(UI.id('licVisor'), false);
+  }
+
+  function abrirComprobante(id, btn) {
+    if (!id || !Sesion.token || L.cargandoVisor) return;
+    var visor = UI.id('licVisor');
+    var cuerpo = UI.id('licVisorCuerpo');
+    var nom = UI.id('licVisorNombre');
+    if (!visor || !cuerpo) return;
+
+    L.cargandoVisor = true;
+    if (btn) btn.disabled = true;
+    var gen = L.gen;
+    var req = ++L.visorReq;
+    API.get({ accion: 'licenciaComprobante', token: Sesion.token, id: id })
+      .then(function (r) {
+        if (!Sesion.token || L.gen !== gen || L.visorReq !== req) return;
+        if (!r || !r.ok) {
+          UI.toast((r && r.message) || 'No se pudo cargar el comprobante.', 'error');
+          return;
+        }
+        var blob;
+        try {
+          blob = base64ABlob(r.datos, r.tipo);
+        } catch (err) {
+          UI.toast('No se pudo leer el comprobante.', 'error');
+          return;
+        }
+        liberarVisorUrl();
+        L.visorUrl = URL.createObjectURL(blob);
+        if (nom) nom.textContent = r.nombre || 'Comprobante';
+        if (r.tipo === 'application/pdf') {
+          cuerpo.innerHTML = '<iframe class="lic-visor-pdf" src="' + UI.esc(L.visorUrl) + '" title="Comprobante"></iframe>';
+        } else {
+          cuerpo.innerHTML = '<img class="lic-visor-img" src="' + UI.esc(L.visorUrl) + '" alt="Comprobante">';
+        }
+        UI.mostrar(visor, true);
+      })
+      .catch(function (e) {
+        if (!Sesion.token || L.gen !== gen || L.visorReq !== req) return;
+        UI.toast((e && e.message) || 'Error de conexión', 'error');
+      })
+      .then(function () {
+        L.cargandoVisor = false;
+        if (btn && btn.isConnected) btn.disabled = false;
+      });
+  }
+
+  function conectar() {
+    var btnAbrir = UI.$('[data-lic-justificar-abrir]');
+    if (btnAbrir) btnAbrir.addEventListener('click', abrirPanel);
+    var btnCerrar = UI.id('btnLicPanelCerrar');
+    if (btnCerrar) btnCerrar.addEventListener('click', cerrarPanel);
+    var panel = UI.id('licPanel');
+    if (panel) {
+      panel.addEventListener('click', function (ev) {
+        if (ev.target === panel) cerrarPanel();
+      });
+    }
+    var cuerpo = UI.id('licPanelCuerpo');
+    if (cuerpo) {
+      cuerpo.addEventListener('click', function (ev) {
+        var bVer = ev.target.closest && ev.target.closest('[data-lic-ver]');
+        if (bVer) {
+          abrirComprobante(bVer.getAttribute('data-lic-ver'), bVer);
+          return;
+        }
+        var bEnv = ev.target.closest && ev.target.closest('[data-lic-enviar]');
+        if (bEnv) {
+          var blq = bEnv.closest('[data-lic-pend]');
+          if (blq) enviarJustificacion(blq, bEnv);
+          return;
+        }
+      });
+    }
+
+    var btnMarcar = UI.$('[data-lic-marcar-abrir]');
+    if (btnMarcar) btnMarcar.addEventListener('click', abrirForm);
+    var btnCancelar = UI.id('btnLicCancelar');
+    if (btnCancelar) btnCancelar.addEventListener('click', cerrarForm);
+    var form = UI.id('licForm');
+    if (form) form.addEventListener('submit', guardarLicencia);
+
+    var lista = UI.id('licLista');
+    if (lista) {
+      lista.addEventListener('click', function (ev) {
+        var b = ev.target.closest && ev.target.closest('button');
+        if (!b) return;
+        var id;
+        if ((id = b.getAttribute('data-lic-ver'))) {
+          abrirComprobante(id, b);
+          return;
+        }
+        if ((id = b.getAttribute('data-lic-anular'))) {
+          L.confirmarAnular = id;
+          pintarListaEquipo();
+          return;
+        }
+        if (b.getAttribute('data-lic-anular-no')) {
+          L.confirmarAnular = null;
+          pintarListaEquipo();
+          return;
+        }
+        if ((id = b.getAttribute('data-lic-anular-si'))) {
+          anularLicencia(id, b);
+          return;
+        }
+      });
+    }
+
+    var btnVisorCerrar = UI.$('[data-lic-visor-cerrar]');
+    if (btnVisorCerrar) btnVisorCerrar.addEventListener('click', cerrarVisor);
+    var visor = UI.id('licVisor');
+    if (visor) {
+      visor.addEventListener('click', function (ev) {
+        if (ev.target === visor) cerrarVisor();
+      });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      if (visor && !visor.classList.contains('oculto')) { cerrarVisor(); return; }
+      if (panel && !panel.classList.contains('oculto')) { cerrarPanel(); }
+    });
+  }
+
+  function limpiar() {
+    L.gen++;
+    L.cargandoPanel = false;
+    L.cargandoVisor = false;
+    cerrarVisor();
+    L.pendientes = 0;
+    L.enviandoJust = {};
+    L.hoy = '';
+    L.personas = [];
+    L.licencias = [];
+    L.guardando = false;
+    L.confirmarAnular = null;
+    L.anulando = {};
+    UI.mostrar(UI.id('licAviso'), false);
+    UI.mostrar(UI.id('licPanel'), false);
+    var cuerpo = UI.id('licPanelCuerpo');
+    if (cuerpo) cuerpo.innerHTML = '';
+    UI.mostrar(UI.id('licCaja'), false);
+    UI.mostrar(UI.id('licForm'), false);
+    var form = UI.id('licForm');
+    if (form) ponerError(form.querySelector('[data-lic-error]'), '');
+    var lista = UI.id('licLista');
+    if (lista) lista.innerHTML = '';
+    var sel = UI.id('licPersona');
+    if (sel) sel.innerHTML = '';
+    if (UI.id('licDesde')) UI.id('licDesde').value = '';
+    if (UI.id('licHasta')) UI.id('licHasta').value = '';
+    if (UI.id('licTurno')) UI.id('licTurno').value = 'DIA';
+  }
+
+  return {
+    mostrarAviso: mostrarAviso,
+    cargarEquipo: cargarEquipo,
+    conectar: conectar,
+    limpiar: limpiar
+  };
 })();
 
 
@@ -5092,6 +5895,7 @@ var App = (function () {
     arranqueResuelto();
     Sala.salir();
     Dashboard.desactivar();
+    Licencias.limpiar();
     UI.mostrar(UI.id('app'), false);
     UI.mostrar(UI.id('login'), true);
     UI.mostrar(UI.id('loginEntrando'), false);
@@ -5118,7 +5922,7 @@ var App = (function () {
     UI.mostrar(UI.id('loginAviso'), !!msg);
   }
 
-  function entrarApp(usuario, salas, ingreso) {
+  function entrarApp(usuario, salas, ingreso, licPendientes) {
     arranqueResuelto();
     // Antes de pintar nada: `irA('dashboard')` activa el Dashboard, y si las salas
     // llegan después ya disparó su propio pedido y el ahorro se pierde.
@@ -5129,6 +5933,8 @@ var App = (function () {
     UI.id('uCargo').textContent = usuario.cargo || '—';
     UI.mostrar(UI.id('tabReuniones'), !!usuario.puedeAdministrar);
     aplicarIngreso(ingreso);
+    Licencias.limpiar();
+    Licencias.mostrarAviso(licPendientes);
     UI.mostrar(UI.id('login'), false);
     UI.mostrar(UI.id('app'), true);
     irA('dashboard');
@@ -5152,7 +5958,7 @@ var App = (function () {
         if (!r || !r.ok) { avisoLogin((r && r.message) || 'No se pudo ingresar.'); return; }
         Sesion.guardar(r.token, r.usuario, recordar);
         UI.id('loginPass').value = '';
-        entrarApp(r.usuario, r.salas, r.ingreso);
+        entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes);
       })
       .catch(function (err) { avisoLogin(err.message || 'Error de conexión.'); })
       .then(function () { btn.disabled = false; });
@@ -5215,7 +6021,7 @@ var App = (function () {
       : pedirYo();
     pedido
       .then(function (r) {
-        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso); return; }
+        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes); return; }
         throw new Error((r && r.message) || 'El servidor no pudo confirmar la sesión.');
       })
       .catch(function () {
@@ -5273,6 +6079,7 @@ var App = (function () {
     UI.id('btnTema').addEventListener('click', Tema.alternar);
     Pozo.conectar();
     Reuniones.conectar();
+    Licencias.conectar();
     UI.id('btnVolverSalas').addEventListener('click', function () { irA('dashboard'); });
     UI.id('btnRecargarAsistencia').addEventListener('click', Asistencia.cargar);
     UI.id('btnGuardarApi').addEventListener('click', Config.guardar);

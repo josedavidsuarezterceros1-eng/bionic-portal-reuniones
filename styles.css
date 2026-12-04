@@ -1856,9 +1856,10 @@ tbody tr:hover { background: var(--surface); }
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.eq-s-ausente { background: var(--rojo-soft); border-color: rgba(239, 68, 68, 0.30); }
-.eq-s-tarde   { background: var(--ambar-soft); border-color: rgba(245, 158, 11, 0.34); }
-.eq-alerta    { border: 2px solid var(--rojo); }
+.eq-s-ausente  { background: var(--rojo-soft); border-color: rgba(239, 68, 68, 0.30); }
+.eq-s-tarde    { background: var(--ambar-soft); border-color: rgba(245, 158, 11, 0.34); }
+.eq-s-licencia { background: var(--azul-soft); border-color: rgba(59, 130, 246, 0.28); }
+.eq-alerta     { border: 2px solid var(--rojo); }
 .eq-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .eq-foto { position: relative; flex: none; display: inline-flex; }
 .eq-foto::after {
@@ -1870,6 +1871,7 @@ tbody tr:hover { background: var(--surface); }
 .eq-punto-tarde::after    { background: var(--ambar); }
 .eq-punto-ausente::after  { background: var(--rojo); }
 .eq-punto-entrando::after { background: var(--azul); }
+.eq-punto-licencia::after { background: var(--azul); }
 .eq-id { flex: 1 1 200px; min-width: 0; font-size: 14px; line-height: 1.35; }
 .eq-nom { font: 700 14.5px/1.25 var(--font-display); color: var(--txt); }
 .eq-dim { color: var(--txt-dim); font-size: 13px; }
@@ -1993,3 +1995,224 @@ tbody tr:hover { background: var(--surface); }
   border-color: rgba(37, 99, 235, 0.30);
 }
 .btn-cab-reunion:hover { background: rgba(37, 99, 235, 0.16); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LICENCIAS (dic 2026) — aviso, panel de justificación, caja del jefe y visor
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.lic-aviso {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+  padding: 14px 16px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  border-radius: var(--r-lg);
+  background: var(--ambar-soft);
+  color: var(--txt);
+}
+.lic-aviso-txt { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 240px; min-width: 0; }
+.lic-aviso-txt .material-symbols-rounded { font-size: 24px; color: var(--txt-ambar); flex: none; margin-top: 1px; }
+.lic-aviso-txt strong { display: block; font: 700 15px/1.3 var(--font-display); color: var(--txt); }
+.lic-aviso-txt p { font-size: 13px; color: var(--txt-dim); margin-top: 2px; }
+
+.lic-modal {
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; place-items: center;
+  padding: var(--sp-4);
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.lic-modal-caja {
+  width: min(640px, 100%);
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column;
+  background: var(--bg-elev);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sombra-alta);
+  overflow: hidden;
+}
+.lic-modal-cab {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--borde);
+  flex: none;
+}
+.lic-modal-cab h3 {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 17px; min-width: 0; overflow-wrap: anywhere;
+}
+.lic-modal-cab h3 .material-symbols-rounded { font-size: 21px; color: var(--txt-azul); flex: none; }
+.lic-cerrar { padding: 8px 12px; flex: none; }
+.lic-modal-cuerpo {
+  padding: var(--sp-4) var(--sp-5);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex; flex-direction: column; gap: var(--sp-4);
+  min-width: 0;
+}
+
+.lic-sec-tit {
+  font: 700 12px/1.2 var(--font-txt);
+  letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--txt-mute);
+  margin-bottom: var(--sp-2);
+}
+.lic-pend-card, .lic-mia-card {
+  padding: var(--sp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lic-pend-card { border-color: rgba(245, 158, 11, 0.40); }
+.lic-card-cab {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap;
+}
+.lic-card-fechas { font: 700 14.5px/1.3 var(--font-display); color: var(--txt); }
+.lic-card-meta { font-size: 12.5px; color: var(--txt-dim); }
+.lic-pend-card textarea {
+  width: 100%; max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--input-bg);
+  color: var(--txt);
+  font: 400 14px/1.45 var(--font-txt);
+  resize: vertical;
+  min-height: 76px;
+}
+.lic-pend-card textarea:focus {
+  outline: none;
+  border-color: var(--azul);
+  box-shadow: 0 0 0 3px var(--azul-soft);
+}
+.lic-archivo-input {
+  width: 100%; max-width: 100%;
+  padding: 8px 10px;
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--r-md);
+  background: var(--input-bg);
+  color: var(--txt-dim);
+  font: 400 13.5px/1.4 var(--font-txt);
+}
+.lic-pend-acc { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.lic-error {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--rojo-soft);
+  border: 1px solid rgba(239, 68, 68, 0.34);
+  color: var(--txt-rojo);
+  font-size: 13px; line-height: 1.45;
+}
+.lic-vacio { color: var(--txt-mute); font-size: 13.5px; }
+
+/* ── Caja del jefe en Asistencia ── */
+.lic-caja {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lic-cab {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+.lic-cab > div { flex: 1 1 200px; min-width: 0; }
+.lic-cab h3 { margin: 0; font-size: 17px; }
+.lic-sub { color: var(--txt-dim); font-size: 13px; margin-top: 2px; }
+
+.lic-form {
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  min-width: 0;
+}
+.lic-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: var(--sp-3);
+}
+.lic-form-grid .campo { min-width: 0; }
+.lic-form-grid input, .lic-form-grid select { min-width: 0; max-width: 100%; }
+.lic-form-acc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.lic-lista { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lic-fila {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lic-fila-info { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.lic-fila-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lic-fila-nom { font: 700 14.5px/1.25 var(--font-display); color: var(--txt); }
+.lic-fila-rango { font-size: 13px; color: var(--txt-dim); }
+.lic-fila-motivo { font-size: 13px; color: var(--txt); }
+.lic-fila-acc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.lic-btn-sm { padding: 7px 12px; font-size: 13px; }
+.lic-btn-sm .material-symbols-rounded { font-size: 17px; }
+.lic-confirmar-anular { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lic-conf-txt { font-size: 13px; font-weight: 600; color: var(--txt-rojo); }
+
+/* ── Visor del comprobante (adentro de la página) ── */
+.lic-visor { z-index: 90; }
+.lic-visor-caja { width: min(860px, 100%); }
+.lic-visor-cuerpo {
+  padding: var(--sp-4);
+  overflow: auto;
+  display: grid; place-items: center;
+  min-height: 220px;
+  max-height: calc(100vh - 130px);
+  background: var(--marco-bg);
+}
+.lic-visor-img {
+  max-width: 100%;
+  max-height: calc(100vh - 170px);
+  width: auto; height: auto;
+  border-radius: var(--r-md);
+  display: block;
+  object-fit: contain;
+}
+.lic-visor-pdf {
+  width: 100%;
+  height: min(72vh, 680px);
+  border: 0;
+  border-radius: var(--r-md);
+  background: #FFFFFF;
+  display: block;
+}
+#verifAviso .aviso, #equipoAviso .aviso { margin-bottom: 10px; }
+
+@media (max-width: 520px) {
+  .lic-modal { padding: var(--sp-2); }
+  .lic-modal-cab, .lic-modal-cuerpo { padding: var(--sp-3); }
+  .lic-visor-cuerpo { padding: var(--sp-2); }
+  .lic-aviso { padding: 12px; }
+  .lic-aviso [data-lic-justificar-abrir] { width: 100%; }
+  .lic-caja { padding: var(--sp-3); }
+  .lic-cab [data-lic-marcar-abrir] { width: 100%; }
+  .lic-form { padding: var(--sp-3); }
+  .lic-fila-acc { width: 100%; margin-left: 0; }
+}
+
+/* ── Confirmar en la página (dic 2026): reemplaza a window.confirm, que el Sites bloquea ── */
+.confirmar-linea { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--borde-fuerte); border-radius: 12px; background: var(--surface); max-width: 100%; box-sizing: border-box; }
+.confirmar-pregunta { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--txt); overflow-wrap: anywhere; }
+.confirmar-botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.confirmar-botones .btn-accion { width: auto; flex: 1 1 auto; }
