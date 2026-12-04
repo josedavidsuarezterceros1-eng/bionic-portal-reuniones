@@ -4558,6 +4558,24 @@ var Asistencia = (function () {
         '<th>Fecha</th><th>Turno</th><th>Nombre</th><th>Cargo</th><th>Sala</th><th>Ingreso</th><th>Estado</th>' +
       '</tr></thead><tbody>' +
       logs.map(function (l) {
+        /*
+         * 🔴 Lo que marcó el jefe (dic 2026): quien entró por su enlace de Meet guardado no
+         * tiene registro del portal, pero su jefe lo marcó. La fila no tiene hora de ingreso
+         * —no se inventa— y dice quién la marcó. En una fila con registro, la corrección
+         * ya viene aplicada a `tarde` desde el servidor; acá solo se dice quién corrigió.
+         */
+        var quien = l.corregidoPor ? ' <span style="color:var(--txt-dim);font-size:12px">· lo marcó ' + UI.esc(l.corregidoPor) + '</span>' : '';
+        if (l.porJefe) {
+          return '<tr data-registro-jefe>' +
+            '<td>' + UI.esc(l.fecha) + '</td>' +
+            '<td><span class="chip">' + UI.esc(l.turno || '—') + '</span></td>' +
+            '<td style="font-weight:600">' + UI.esc(l.nombre) + '</td>' +
+            '<td style="color:var(--txt-dim);font-size:12.5px">' + UI.esc(l.cargo) + '</td>' +
+            '<td style="color:var(--txt-dim)">—</td>' +
+            '<td style="color:var(--txt-dim)">—</td>' +
+            '<td>' + (l.tarde ? '<span class="chip chip-rojo">Tarde</span>' : '<span class="chip chip-verde">Presente</span>') + quien + '</td>' +
+          '</tr>';
+        }
         return '<tr>' +
           '<td>' + UI.esc(l.fecha) + '</td>' +
           '<td><span class="chip">' + UI.esc(l.turno || '—') + '</span></td>' +
@@ -4576,7 +4594,9 @@ var Asistencia = (function () {
             (l.validado ? 'Validado' : 'Parcial') + '</span>' +
             // Rojo, igual que la hora: un chip ámbar al lado de una hora roja se lee
             // como dos gravedades distintas para el mismo hecho.
-            (l.tarde ? ' <span class="chip chip-rojo">Tarde</span>' : '') + '</td>' +
+            (l.tarde ? ' <span class="chip chip-rojo">Tarde</span>' : '') +
+            (l.corregido === 'AUSENTE' ? ' <span class="chip chip-rojo">Ausente</span>' : '') +
+            (l.corregido ? quien : '') + '</td>' +
         '</tr>';
       }).join('') +
       '</tbody></table></div>';
