@@ -7,7 +7,7 @@
 <title>Portal de Reuniones — Bionic Mind</title>
 <!--
   🔴 La dirección del backend (la app web de Apps Script) vive SOLO acá (oct 2026).
-  La lee app.js?v=d9b37771 (`Cfg.URL_POR_DEFECTO`) y la lee el script de abajo para pedir la
+  La lee app.js?v=7479f081 (`Cfg.URL_POR_DEFECTO`) y la lee el script de abajo para pedir la
   sesión apenas llega la página. Si estuviera escrita en los dos lados, un día una
   quedaría vieja — y el preview, que la reemplaza para no tocar el backend REAL,
   podría quedar apuntando a producción sin ningún error. preview.mjs reemplaza ESTA
@@ -18,9 +18,9 @@
 
 <!--
   🔴 EL TEMA SE APLICA ANTES DEL PRIMER PINTADO, y por eso este script va acá
-  arriba y no en app.js?v=d9b37771.
+  arriba y no en app.js?v=7479f081.
 
-  `app.js?v=d9b37771` se carga con `defer`: corre recién después de parsear el documento, así
+  `app.js?v=7479f081` se carga con `defer`: corre recién después de parsear el documento, así
   que poner el tema ahí deja un PARPADEO oscuro en cada carga — la página se dibuja
   con el default y un instante después cambia entera. Se ve barato y, proyectado en
   la reunión, se ve roto.
@@ -42,10 +42,10 @@
     } catch (e) { /* sin almacenamiento: queda el claro, que es el default */ }
     /*
      * Con sesión guardada, el formulario de contraseña NO se muestra mientras el
-     * servidor la confirma (oct 2026): se ve «Entrando…». Va acá y no en app.js?v=d9b37771 porque
-     * app.js?v=d9b37771 espera a que baje la librería del confeti, y en una conexión lenta el
+     * servidor la confirma (oct 2026): se ve «Entrando…». Va acá y no en app.js?v=7479f081 porque
+     * app.js?v=7479f081 espera a que baje la librería del confeti, y en una conexión lenta el
      * formulario quedaba a la vista segundos — la persona escribía la contraseña
-     * creyendo que el portal no la recordaba. app.js?v=d9b37771 saca la marca al decidir.
+     * creyendo que el portal no la recordaba. app.js?v=7479f081 saca la marca al decidir.
      */
     try {
       var tok = localStorage.getItem('portal_token') || sessionStorage.getItem('portal_token');
@@ -53,8 +53,8 @@
         document.documentElement.setAttribute('data-arranque', 'sesion');
         /*
          * Con sesión guardada, la sesión se pide YA (oct 2026), sin esperar a bajar
-         * app.js?v=d9b37771: medido en la página publicada, eso eran 0,6-0,9 s de un ingreso
-         * automático de 2,5-3 s. app.js?v=d9b37771 ADOPTA esta respuesta (`API.adoptar`) con el
+         * app.js?v=7479f081: medido en la página publicada, eso eran 0,6-0,9 s de un ingreso
+         * automático de 2,5-3 s. app.js?v=7479f081 ADOPTA esta respuesta (`API.adoptar`) con el
          * mismo lector de siempre; si falla por lo que sea, pide de nuevo como antes.
          * Misma prioridad que `Cfg.url()`: la dirección guardada en el navegador gana.
          * Con #config no se pide nada: esa pantalla existe para arreglar la dirección.
@@ -63,7 +63,7 @@
         if (!api) { var m = document.querySelector('meta[name="portal-api"]'); api = (m && m.content) || ''; }
         if (api && location.hash !== '#config') {
           var resp = fetch(api + '?accion=yo&token=' + encodeURIComponent(tok), { method: 'GET', redirect: 'follow' });
-          resp.catch(function () { /* la maneja app.js?v=d9b37771; sin esto, un fallo sin adoptar sería un error suelto */ });
+          resp.catch(function () { /* la maneja app.js?v=7479f081; sin esto, un fallo sin adoptar sería un error suelto */ });
           window.__yoTemprano = { token: tok, resp: resp };
         }
       }
@@ -81,7 +81,7 @@
   adentro: 5.347.060 bytes medidos en ago 2026. Con la lista baja a entre 11 KB
   y 54 KB según el subconjunto que negocie el navegador — en producción se
   midieron 11.228 bytes. O sea que esto era el ~98 % del peso de la página: TODO
-  el resto junto (app.js?v=d9b37771, styles.css?v=acc2c015, las dos fuentes de texto y el confeti) son
+  el resto junto (app.js?v=7479f081, styles.css?v=44f69919, las dos fuentes de texto y el confeti) son
   unos 210 KB.
 
   Y no se ve como "la página pesa": se ve como que los BOTONES TARDAN. Los
@@ -95,7 +95,7 @@
   instante, pero solo si alguien mira esa pantalla: hay un check que los recorre
   todos en `verify-frontend.mjs`.
 
-  Los ejes (opsz, wght, FILL, GRAD) se dejan COMPLETOS a propósito: `styles.css?v=acc2c015`
+  Los ejes (opsz, wght, FILL, GRAD) se dejan COMPLETOS a propósito: `styles.css?v=44f69919`
   usa FILL 0 y FILL 1, y recortarlos ganaría poco sobre 54 KB a cambio de romper
   el estilo de forma difícil de rastrear.
 
@@ -103,9 +103,9 @@
   navegador dibujaría la ligadura con la fuente de respaldo y se vería el nombre
   del icono escrito hasta que llegue la buena.
 -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,add_circle,arrow_back,arrow_forward,campaign,cancel,chat,check_circle,dark_mode,delete,edit_calendar,edit_note,emoji_events,error,event_busy,expand_less,expand_more,fact_check,fullscreen,fullscreen_exit,grid_view,groups,hourglass_top,how_to_reg,info,light_mode,location_on,lock_clock,login,logout,manage_accounts,network_check,open_in_new,pause,play_arrow,refresh,running_with_errors,save,savings,schedule,search,settings,shield_person,star,sync,upload,verified,videocam,visibility,visibility_off,volume_up,warning&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,add_circle,arrow_back,arrow_forward,campaign,cancel,chat,check_circle,dark_mode,delete,edit_calendar,edit_note,emoji_events,error,event_busy,expand_less,expand_more,fact_check,fullscreen,fullscreen_exit,grid_view,groups,hourglass_top,how_to_reg,info,light_mode,location_on,lock_clock,login,logout,manage_accounts,music_note,network_check,open_in_new,pause,play_arrow,queue_music,refresh,running_with_errors,save,savings,schedule,search,settings,shield_person,star,sync,upload,verified,videocam,visibility,visibility_off,volume_up,warning&display=block" rel="stylesheet">
 
-<link rel="stylesheet" href="styles.css?v=acc2c015">
+<link rel="stylesheet" href="styles.css?v=44f69919">
 
 <!--
   El único CDN es opcional por diseño y el portal arranca igual sin él: si
@@ -118,7 +118,7 @@
   blanco sin ningún error en la consola.
 -->
 <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-<script defer src="app.js?v=d9b37771"></script>
+<script defer src="app.js?v=7479f081"></script>
 </head>
 <body>
 
@@ -249,6 +249,7 @@
           <span class="material-symbols-rounded">edit_note</span> Justificar licencia
         </button>
       </div>
+      <section id="cancionFranja" class="cancion-franja oculto" aria-label="Canción de la mañana"></section>
       <div class="grilla-salas" id="grillaSalas"></div>
     </section>
 
@@ -322,7 +323,7 @@
 
         <!--
           🎬 EL ESCENARIO (sep 2026): la llamada, la tarjeta del destape, el historial
-          y los controles del anfitrión. Lo pinta `renderEscenario` en app.js?v=d9b37771.
+          y los controles del anfitrión. Lo pinta `renderEscenario` en app.js?v=7479f081.
 
           Reemplaza al overlay oscuro del destape: con la tarjeta que ahora se QUEDA
           minutos, un overlay tapaba todo lo demás. Es CLARO en los dos temas
@@ -353,7 +354,7 @@
           <!--
             🎉 MI PRODUCCIÓN (sep 2026, paso 3 del rediseño). El pozo dejó de ser un
             cuadro emergente: vive en la página, en el orden que pidió el dueño — lo
-            más rápido primero. Las LISTAS las repinta app.js?v=d9b37771; los FORMULARIOS son
+            más rápido primero. Las LISTAS las repinta app.js?v=7479f081; los FORMULARIOS son
             fijos, para que un repintado no le borre a nadie lo que está escribiendo.
 
             ⚠️ El teléfono es OBLIGATORIO en los tres caminos (decisión 09 del plan):
@@ -452,7 +453,7 @@
 
           <!--
             La asistencia del equipo, la de AHORA. La lista la pinta `Equipo` en
-            app.js?v=d9b37771, el mismo código que la de la pestaña Asistencia.
+            app.js?v=7479f081, el mismo código que la de la pestaña Asistencia.
           -->
           <div class="bloque bloque-equipo oculto" id="bloqueEquipo">
             <div id="equipoEntrar"></div>
@@ -695,7 +696,7 @@
          Sin pestaña en la barra: se llega solo poniendo #config en la dirección.
 
          🔴 No es un secreto, es que NO ES UNA PANTALLA DEL EQUIPO. La dirección del
-         backend ya viene puesta en app.js?v=d9b37771, así que nadie del equipo necesita tocar
+         backend ya viene puesta en app.js?v=7479f081, así que nadie del equipo necesita tocar
          nada acá; y un director no tiene por qué ver las tripas de cómo está
          programado el CRM. Cuando la empresa tenga directores que no programan,
          esta pantalla sería ruido que invita a romper algo.
@@ -754,6 +755,44 @@
       </button>
     </div>
     <div id="licVisorCuerpo" class="lic-visor-cuerpo"></div>
+  </div>
+</div>
+
+<!-- ── Banco de canciones de la filial (dic 2026) ── -->
+<div id="cancionBanco" class="lic-modal oculto" role="dialog" aria-modal="true" aria-labelledby="cancionBancoTitulo">
+  <div class="lic-modal-caja cancion-banco-caja">
+    <div class="lic-modal-cab">
+      <h3 id="cancionBancoTitulo"><span class="material-symbols-rounded">queue_music</span> <span id="cancionBancoTitTxt">Banco de canciones</span></h3>
+      <button type="button" class="btn btn-fantasma lic-cerrar" data-cancion-banco-cerrar aria-label="Cerrar">
+        <span class="material-symbols-rounded">cancel</span> Cerrar
+      </button>
+    </div>
+    <div class="lic-modal-cuerpo">
+      <form id="cancionForm" class="cancion-form" autocomplete="off" novalidate>
+        <div class="cancion-form-grid">
+          <div class="campo">
+            <label for="cancionTitulo">Título</label>
+            <input type="text" id="cancionTitulo" maxlength="80" placeholder="Ej.: Eye of the Tiger">
+          </div>
+          <div class="campo">
+            <label for="cancionArtista">Artista</label>
+            <input type="text" id="cancionArtista" maxlength="60" placeholder="Ej.: Survivor">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="cancionUrl">Enlace</label>
+          <input type="url" id="cancionUrl" maxlength="500" placeholder="https://www.youtube.com/watch?v=…">
+        </div>
+        <p class="cancion-ayuda">Pegue un enlace de YouTube o de Google Drive.</p>
+        <div id="cancionBancoMsg" class="lic-error oculto" role="alert"></div>
+        <div class="cancion-form-acc">
+          <button type="submit" class="btn btn-primario" id="cancionGuardar">
+            <span class="material-symbols-rounded">add</span> Guardar
+          </button>
+        </div>
+      </form>
+      <div id="cancionBancoLista" class="cancion-banco-lista"></div>
+    </div>
   </div>
 </div>
 

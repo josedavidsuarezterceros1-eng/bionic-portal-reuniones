@@ -417,6 +417,16 @@ var Sesion = (function () {
         (recordar ? localStorage : sessionStorage).setItem(LLAVE, token);
       } catch (e) {}
     },
+    /*
+     * ¿La respuesta de un pedido hecho con `tok` es todavía de quien está adentro? (dic 2026,
+     * revisión de Hydrogen). Se compara la PERSONA, no el texto del token: con la sesión
+     * recordada pasada la mitad de su vida, `renovar` cambia el token EN MEDIO del pedido, y
+     * comparar el texto hacía descartar la propia respuesta (el banco quedaba en «Cargando…»,
+     * el voto guardado no se veía). Salir y entrar otra persona sí cambia el correo.
+     */
+    mismaPersona: function (tok) {
+      return !!this.token && !!tok && emailDe(tok) === emailDe(this.token);
+    },
     limpiar: function () {
       this.token = null; this.usuario = null;
       try { sessionStorage.removeItem(LLAVE); } catch (e) {}
@@ -1386,7 +1396,9 @@ var Sala = (function () {
     ignorarRonda: null,  // {id, hasta}: la ronda de ANTES de apretar, que ya no puede volver
     rtt: 0,              // cuánto tarda una consulta de ida y vuelta (promedio): ver `tick`
     destapeEnVuelo: 0,    // preguntas adelantadas del destape en vuelo (ver `tick`)
-    destapeUltimo: 0
+    destapeUltimo: 0,
+    cerrandoCancion: false,
+    cancionCerradaHasta: 0
   };
 
   /* ── ciclo de vida ─────────────────────────────────────────────────── */
@@ -1417,6 +1429,8 @@ var Sala = (function () {
     S.ignorarRonda = null;
     S.destapeEnVuelo = 0;
     S.destapeUltimo = 0;
+    S.cerrandoCancion = false;
+    S.cancionCerradaHasta = 0;
     S.verif = null;
     // "Ya se decidió algo sobre esta sala en esta visita". Ver `autoTomarSala`.
     S.autoTomaResuelta = false;
@@ -1467,6 +1481,8 @@ var Sala = (function () {
      */
     S.enviando = false;
     S.tomando = null;
+    S.cerrandoCancion = false;
+    S.cancionCerradaHasta = 0;
     S.visita++;
     S.sala = null; S.estado = null;
   }
@@ -1720,6 +1736,12 @@ var Sala = (function () {
      */
     if (S.estado && S.estado.soyAnfitrion && !r.soyAnfitrion && r.anfitrion) {
       UI.toast(r.anfitrion.nombre + ' tomó el control de la sala.', 'info');
+    }
+
+    if (S.cancionCerradaHasta && Date.now() < S.cancionCerradaHasta &&
+        S.estado && S.estado.cancion && S.estado.cancion.estado === 'cerrada' &&
+        r.cancion && r.cancion.estado === 'abierta') {
+      r.cancion = S.estado.cancion;
     }
 
     S.estado = r;
@@ -2427,11 +2449,22 @@ var Sala = (function () {
         '</div>');
     } else {
       // Solo el anfitrión llega acá: la sala está abierta y todavía no pidió nada.
-      pintarSi(cuerpo, 'listo',
-        '<div class="esc-listo">' +
-          '<span class="material-symbols-rounded">campaign</span>' +
-          '<p>Todo listo. Cuando quiera, pida la primera producción.</p>' +
-        '</div>');
+      var can = r.cancion;
+      if (can && (can.estado === 'abierta' || can.estado === 'cerrada')) {
+        // Si la pregunta «¿Cerrar…?» está abierta y la votación sigue abierta, no se repinta
+        // para no cerrarle la confirmación en la cara mientras la está por tocar.
+        var confirmando = can.estado === 'abierta' && !!cuerpo.querySelector('#btnCancionCerrarSi');
+        if (!confirmando && pintarSi(cuerpo, firmaEscCancion(can), escCancionHtml(can))) {
+          var btnCerrar = UI.id('btnCancionCerrar');
+          if (btnCerrar) btnCerrar.onclick = cerrarCancionPreguntar;
+        }
+      } else {
+        pintarSi(cuerpo, 'listo',
+          '<div class="esc-listo">' +
+            '<span class="material-symbols-rounded">campaign</span>' +
+            '<p>Todo listo. Cuando quiera, pida la primera producción.</p>' +
+          '</div>');
+      }
     }
 
     /* ── el historial: «Primera · Lucía, Segunda · Renato…» ─────────────── */
@@ -2590,6 +2623,121 @@ var Sala = (function () {
         '<span class="material-symbols-rounded">volume_up</span>' +
         '<span>¿Compartió la pestaña con audio? En Meet, comparta <strong>esta pestaña</strong> ' +
         'y tilde «También compartir el audio».</span></p>';
+  }
+
+  /* ── la canción de la mañana en el escenario (solo rama quieta, dic 2026) ── */
+
+  function firmaEscCancion(can) {
+    if (can.estado === 'cerrada') {
+      var g = can.ganadora;
+      return 'cancion|cerrada|' + (g ? [g.id, g.titulo, g.artista, g.votos, g.pct, g.url].join(':') : 'sin_votos') + '|' + (can.cerradaPor || '');
+    }
+    var ops = (can.opciones || []).map(function (o) {
+      return [o.id, o.titulo, o.artista, o.votos, o.pct, o.primero ? 1 : 0].join(':');
+    }).join(',');
+    return 'cancion|abierta|' + (can.total || 0) + '|' + (can.cierra || '') + '|' + (can.puedeCerrar ? 1 : 0) + '|' + ops;
+  }
+
+  function escCancionHtml(can) {
+    if (can.estado === 'cerrada') {
+      var g = can.ganadora;
+      if (!g) {
+        return '<div class="esc-cancion esc-cancion-ganadora" data-esc-cancion>' +
+          '<span class="material-symbols-rounded esc-can-trofeo">music_note</span>' +
+          '<h3 class="esc-can-tit">Hoy nadie votó</h3>' +
+          '<p class="esc-can-meta">La votación cerró sin votos registrados.</p>' +
+          '<p class="esc-can-nota">Cuando quiera, pida la primera producción abajo.</p>' +
+        '</div>';
+      }
+      var gv = Number(g.votos || 0);
+      var gMeta = (g.votos === undefined ? '' : (gv === 1 ? '1 voto' : gv + ' votos')) +
+        (g.pct !== undefined ? ' · ' + Number(g.pct) + ' %' : '') +
+        (can.cerradaPor ? ' · Cerrada por ' + UI.esc(can.cerradaPor) : '');
+      return '<div class="esc-cancion esc-cancion-ganadora" data-esc-cancion>' +
+        '<span class="esc-cancion-etq"><span class="material-symbols-rounded">emoji_events</span> Canción ganadora de hoy</span>' +
+        '<h3 class="esc-can-tit">' + UI.esc(g.titulo) + '</h3>' +
+        (g.artista ? '<p class="esc-can-art">' + UI.esc(g.artista) + '</p>' : '') +
+        '<p class="esc-can-meta">' + gMeta + '</p>' +
+        (g.url
+          ? '<a class="btn btn-primario btn-grande cancion-reproducir" data-cancion-reproducir href="' + UI.esc(g.url) + '" target="_blank" rel="noopener noreferrer">' +
+              '<span class="material-symbols-rounded">play_arrow</span> Reproducir</a>'
+          : '') +
+        '<p class="esc-can-nota">Se abre en otra pestaña. Cuando quiera, pida la primera producción abajo.</p>' +
+      '</div>';
+    }
+    var tot = Number(can.total || 0);
+    var totTxt = tot === 1 ? '1 voto' : tot + ' votos';
+    var filas = (can.opciones || []).map(function (o) {
+      var pct = o.pct !== undefined ? Number(o.pct) : null;
+      return '<div class="esc-cancion-op' + (o.primero ? ' es-primera' : '') + '">' +
+        (pct !== null ? '<span class="esc-cancion-barra" style="width:' + pct + '%"></span>' : '') +
+        '<span class="esc-cancion-op-txt">' +
+          '<span class="esc-cancion-op-tit">' + UI.esc(o.titulo) + '</span>' +
+          (o.artista ? '<span class="esc-cancion-op-art">' + UI.esc(o.artista) + '</span>' : '') +
+        '</span>' +
+        (pct !== null ? '<span class="esc-cancion-op-pct">' + pct + ' %</span>' : '') +
+      '</div>';
+    }).join('');
+    return '<div class="esc-cancion" data-esc-cancion>' +
+      '<div class="esc-cancion-cab">' +
+        '<span class="esc-cancion-etq"><span class="material-symbols-rounded">music_note</span> Canción de la mañana</span>' +
+        '<span class="esc-cancion-meta">' +
+          '<span>' + UI.esc(totTxt) + '</span>' +
+          (can.cierra ? '<span>· Cierra ' + UI.esc(can.cierra) + '</span>' : '') +
+        '</span>' +
+      '</div>' +
+      '<div class="esc-cancion-lista">' + filas + '</div>' +
+      (can.puedeCerrar
+        ? '<div class="esc-cancion-acc">' +
+            '<button type="button" class="btn-accion esc-cancion-cerrar" id="btnCancionCerrar">' +
+              '<span class="material-symbols-rounded">emoji_events</span> Cerrar y revelar ahora</button>' +
+          '</div>'
+        : '') +
+    '</div>';
+  }
+
+  function cerrarCancionPreguntar() {
+    if (S.cerrandoCancion || !S.sala) return;
+    UI.confirmarAlLado(UI.id('btnCancionCerrar'), {
+      pregunta: '¿Cerrar la votación ahora y revelar la canción ganadora para toda la filial?',
+      siHtml: '<span class="material-symbols-rounded">emoji_events</span> Sí, cerrar y revelar',
+      claseSi: 'btn-accion',
+      idSi: 'btnCancionCerrarSi',
+      idNo: 'btnCancionCerrarNo'
+    }, cerrarCancionConfirmado);
+  }
+
+  function cerrarCancionConfirmado(btnSi, cerrar) {
+    if (S.cerrandoCancion || !S.sala || !Sesion.token) return;
+    S.cerrandoCancion = true;
+    if (btnSi) btnSi.disabled = true;
+    var btnNo = UI.id('btnCancionCerrarNo');
+    if (btnNo) btnNo.disabled = true;
+    var tok = Sesion.token;
+    var visita = S.visita;
+    API.post({ accion: 'cancionCerrar', token: tok })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok)) return;
+        if (!r || !r.ok) {
+          UI.toast((r && r.message) || 'No se pudo cerrar la votación.', 'error');
+          if (visita === S.visita && cerrar) cerrar();
+          return;
+        }
+        Cancion.aplicar(r.cancion, true);
+        if (visita === S.visita && S.estado) {
+          S.cancionCerradaHasta = Date.now() + 15000;
+          S.estado.cancion = r.cancion;
+          renderEscenario();
+        }
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok)) return;
+        UI.toast((e && e.message) || 'Error de conexión', 'error');
+        if (visita === S.visita && cerrar) cerrar();
+      })
+      .then(function () {
+        if (visita === S.visita) S.cerrandoCancion = false;
+      });
   }
 
   /*
@@ -3387,19 +3535,23 @@ var Dashboard = (function () {
   var enVuelo = false, avisoCaida = false;
 
   function cargar() {
-    if (enVuelo || document.hidden) return;
+    if (enVuelo || document.hidden || !Sesion.token) return;
     enVuelo = true;
-    API.get({ accion: 'salas', token: Sesion.token })
+    var tok = Sesion.token;
+    API.get({ accion: 'salas', token: tok })
       .then(function (r) {
+        if (!Sesion.mismaPersona(tok)) return;
         if (!r || !r.ok) return;
         avisoCaida = false;
         pintar(r.salas);
         App.aplicarIngreso(r.ingreso);
+        if (r.cancion !== undefined) Cancion.aplicar(r.cancion);
       })
       .catch(function (e) {
+        if (!Sesion.mismaPersona(tok)) return;
         if (avisoCaida) return;
         avisoCaida = true;
-        UI.toast(e.message || 'No se pudieron leer las salas.', 'error');
+        UI.toast((e && e.message) || 'No se pudieron leer las salas.', 'error');
       })
       .then(function () { enVuelo = false; });
   }
@@ -4503,13 +4655,13 @@ var Asistencia = (function () {
     var turno = desdeControles ? (UI.id('verifTurno').value || '') : '';
     var tok = Sesion.token;
     API.get({ accion: 'verificacion', token: tok, fecha: fecha, turno: turno })
-      .then(function (r) { if (!Sesion.token || Sesion.token !== tok) return; pintarVerif(r); })
+      .then(function (r) { if (!Sesion.mismaPersona(tok)) return; pintarVerif(r); })
       /*
        * 🔴 El fallo NO se traga: el jefe no puede quedarse mirando una pantalla sin
        * lista sin saber si no tiene gente a cargo o si no se pudo cargar.
        */
       .catch(function (e) {
-        if (!Sesion.token || Sesion.token !== tok) return;
+        if (!Sesion.mismaPersona(tok)) return;
         var caja = UI.id('verifCaja');
         caja.setAttribute('data-listo', 'error');
         UI.mostrar(caja, true);
@@ -4531,12 +4683,12 @@ var Asistencia = (function () {
     var tok = Sesion.token;
     API.get({ accion: 'asistencia', token: tok, limite: 300 })
       .then(function (r) {
-        if (!Sesion.token || Sesion.token !== tok) return;
+        if (!Sesion.mismaPersona(tok)) return;
         if (!r || !r.ok) { cont.innerHTML = '<div class="vacio">No se pudo cargar.</div>'; return; }
         pintar(r.logs);
       })
       .catch(function (e) {
-        if (!Sesion.token || Sesion.token !== tok) return;
+        if (!Sesion.mismaPersona(tok)) return;
         cont.innerHTML = '<div class="vacio"><span class="material-symbols-rounded">error</span>' +
           UI.esc(e.message || 'Error de conexión.') + '</div>';
       });
@@ -5841,6 +5993,449 @@ var Licencias = (function () {
 
 
 /* ══════════════════════════════════════════════════════════════════════════
+   Cancion — canción de la mañana (franja en Salas y banco de canciones)
+   ══════════════════════════════════════════════════════════════════════════ */
+var Cancion = (function () {
+  var C = {
+    gen: 0,
+    estado: null,
+    votando: false,
+    votoError: '',
+    bancoReq: 0,
+    items: [],
+    max: 0,
+    filial: '',
+    guardando: false,
+    quitando: false
+  };
+
+  function puedeReproducir() {
+    return !!(Sesion.usuario && Sesion.usuario.puedeSerAnfitrion);
+  }
+
+  function ponerBancoMsg(msg) {
+    var el = UI.id('cancionBancoMsg');
+    if (!el) return;
+    el.textContent = msg || '';
+    UI.mostrar(el, !!msg);
+  }
+
+  function aplicar(cancion, desdeAccion) {
+    if (C.votando && !desdeAccion) return;
+    if (!cancion || cancion.estado !== 'abierta') C.votoError = '';
+    C.estado = cancion || null;
+    pintarFranja();
+  }
+
+  function pintarFranja() {
+    var cont = UI.id('cancionFranja');
+    if (!cont) return;
+    var c = C.estado;
+    if (!c || (c.estado === 'sin_banco' && !c.puedeGestionar)) {
+      UI.mostrar(cont, false);
+      if (cont.getAttribute('data-firma') !== null || cont.innerHTML) {
+        cont.removeAttribute('data-firma');
+        cont.innerHTML = '';
+      }
+      return;
+    }
+
+    var rep = puedeReproducir();
+    var firma = JSON.stringify([c, C.votoError, C.votando, rep]);
+    if (cont.getAttribute('data-firma') === firma) {
+      UI.mostrar(cont, true);
+      return;
+    }
+
+    var btnBanco = c.puedeGestionar
+      ? '<button type="button" class="btn lic-btn-sm" data-cancion-banco-abrir>' +
+          '<span class="material-symbols-rounded">queue_music</span> Banco de canciones</button>'
+      : '';
+    var html = '';
+
+    if (c.estado === 'sin_banco') {
+      var notaSin = c.enBanco === 1
+        ? 'Hay 1 canción en el banco. Agregue al menos una más para habilitar la votación de la mañana.'
+        : 'Todavía no hay canciones cargadas. Agregue al menos 2 para habilitar la votación de la mañana.';
+      html = '<div class="cancion-cab">' +
+        '<div class="cancion-cab-izq">' +
+          '<span class="cancion-ico"><span class="material-symbols-rounded">music_note</span></span>' +
+          '<div class="cancion-cab-txt">' +
+            '<h3>Canción de la mañana' + (c.filial ? ' · ' + UI.esc(c.filial) : '') + '</h3>' +
+            '<p>' + notaSin + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cancion-cab-der">' + btnBanco + '</div>' +
+      '</div>';
+    } else if (c.estado === 'abierta') {
+      var destapada = !!c.destapada;
+      var tot = Number(c.total || 0);
+      var totTxt = tot === 1 ? '1 voto' : tot + ' votos';
+      var sub = destapada
+        ? 'Resultados parciales · puede cambiar su voto hasta el cierre.'
+        : 'Elija una canción para ver cómo va la votación.';
+      var opsHtml = (c.opciones || []).map(function (o) {
+        var mio = destapada && !!c.miVoto && c.miVoto === o.id;
+        var primero = destapada && !!o.primero;
+        var pct = destapada && o.pct !== undefined ? Number(o.pct) : null;
+        var cls = 'cancion-op' + (mio ? ' es-mia' : '') + (primero ? ' es-primera' : '');
+        return '<button type="button" class="' + cls + '" data-cancion-opcion="' + UI.esc(o.id) + '"' +
+          (mio ? ' data-cancion-mio="1"' : '') +
+          (primero ? ' data-cancion-primero="1"' : '') +
+          (C.votando ? ' disabled' : '') + '>' +
+          (destapada && pct !== null ? '<span class="cancion-op-barra" style="width:' + pct + '%"></span>' : '') +
+          '<span class="cancion-op-txt">' +
+            '<strong class="cancion-op-tit">' + UI.esc(o.titulo) + '</strong>' +
+            (o.artista ? '<span class="cancion-op-art">' + UI.esc(o.artista) + '</span>' : '') +
+          '</span>' +
+          (destapada
+            ? '<span class="cancion-op-der">' +
+                (pct !== null ? '<span class="cancion-op-pct" data-cancion-pct>' + pct + ' %</span>' : '') +
+                (mio ? '<span class="cancion-op-mio"><span class="material-symbols-rounded">check_circle</span> Su voto</span>' : '') +
+              '</span>'
+            : '') +
+        '</button>';
+      }).join('');
+      html = '<div class="cancion-cab">' +
+        '<div class="cancion-cab-izq">' +
+          '<span class="cancion-ico"><span class="material-symbols-rounded">music_note</span></span>' +
+          '<div class="cancion-cab-txt">' +
+            '<h3>' + (destapada ? 'Canción de la mañana' : 'Vote para destapar') + '</h3>' +
+            '<p>' + sub + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cancion-cab-der">' +
+          '<div class="cancion-meta">' +
+            '<span class="cancion-meta-item" data-cancion-total><span class="material-symbols-rounded">how_to_reg</span> ' + UI.esc(totTxt) + '</span>' +
+            (c.cierra ? '<span class="cancion-meta-item" data-cancion-cierra><span class="material-symbols-rounded">schedule</span> Cierra ' + UI.esc(c.cierra) + '</span>' : '') +
+          '</div>' +
+          btnBanco +
+        '</div>' +
+      '</div>' +
+      (C.votoError
+        ? '<div class="aviso aviso-error" role="alert"><span class="material-symbols-rounded">error</span><span>' + UI.esc(C.votoError) + '</span></div>'
+        : '') +
+      '<div class="cancion-ops">' + opsHtml + '</div>';
+    } else if (c.estado === 'cerrada') {
+      var g = c.ganadora;
+      var bodyHtml = '';
+      if (g) {
+        var gv = Number(g.votos || 0);
+        var gMeta = (g.votos === undefined ? '' : (gv === 1 ? '1 voto' : gv + ' votos')) +
+          (g.pct !== undefined ? ' · ' + Number(g.pct) + ' %' : '') +
+          (c.cerradaPor ? ' · Cerrada por ' + UI.esc(c.cerradaPor) : '');
+        var btnRep = (rep && g.url)
+          ? '<a class="btn btn-primario cancion-reproducir" data-cancion-reproducir href="' + UI.esc(g.url) + '" target="_blank" rel="noopener noreferrer">' +
+              '<span class="material-symbols-rounded">play_arrow</span> Reproducir</a>'
+          : '';
+        bodyHtml = '<div class="cancion-ganadora" data-cancion-ganadora>' +
+          '<div class="cancion-gan-info">' +
+            '<span class="material-symbols-rounded">emoji_events</span>' +
+            '<div class="cancion-gan-txt">' +
+              '<div class="cancion-gan-tit">' + UI.esc(g.titulo) + '</div>' +
+              (g.artista ? '<div class="cancion-gan-art">' + UI.esc(g.artista) + '</div>' : '') +
+              '<div class="cancion-gan-meta">' + gMeta + '</div>' +
+            '</div>' +
+          '</div>' +
+          btnRep +
+        '</div>';
+      } else {
+        bodyHtml = '<div class="cancion-ganadora" data-cancion-ganadora>' +
+          '<div class="cancion-gan-info">' +
+            '<span class="material-symbols-rounded">music_note</span>' +
+            '<div class="cancion-gan-txt">' +
+              '<div class="cancion-gan-tit">Hoy nadie votó</div>' +
+              '<div class="cancion-gan-meta">La votación cerró sin votos registrados.</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
+      html = '<div class="cancion-cab">' +
+        '<div class="cancion-cab-izq">' +
+          '<span class="cancion-ico"><span class="material-symbols-rounded">music_note</span></span>' +
+          '<div class="cancion-cab-txt">' +
+            '<h3>Canción de la mañana</h3>' +
+            '<p>Votación cerrada.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cancion-cab-der">' +
+          '<span class="chip chip-ambar">Cerrada</span>' +
+          btnBanco +
+        '</div>' +
+      '</div>' +
+      bodyHtml;
+    }
+
+    cont.setAttribute('data-firma', firma);
+    cont.innerHTML = html;
+    UI.mostrar(cont, true);
+  }
+
+  function votar(cancionId) {
+    if (!cancionId || C.votando || !Sesion.token) return;
+    C.votando = true;
+    C.votoError = '';
+    var franja = UI.id('cancionFranja');
+    if (franja) {
+      Array.prototype.forEach.call(franja.querySelectorAll('[data-cancion-opcion]'), function (b) {
+        b.disabled = true;
+      });
+    }
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({ accion: 'cancionVotar', token: tok, cancionId: cancionId })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        if (!r || !r.ok) {
+          C.votoError = (r && r.message) || 'No se pudo registrar el voto.';
+          return;
+        }
+        C.votoError = '';
+        if (r.cancion) C.estado = r.cancion;
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        C.votoError = (e && e.message) || 'Error de conexión';
+      })
+      .then(function () {
+        if (C.gen !== gen) return;
+        C.votando = false;
+        if (Sesion.mismaPersona(tok)) pintarFranja();
+      });
+  }
+
+  /* ── Banco de canciones ────────────────────────────────────────────── */
+
+  function aplicarBanco(r) {
+    C.items = (r && r.canciones) || [];
+    C.max = (r && r.max) || 0;
+    C.filial = (r && r.filial) || '';
+    var tit = UI.id('cancionBancoTitTxt');
+    if (tit) tit.textContent = C.filial ? 'Banco de canciones · ' + C.filial : 'Banco de canciones';
+    pintarBanco();
+  }
+
+  function pintarBanco() {
+    var lista = UI.id('cancionBancoLista');
+    if (!lista) return;
+    if (!C.items.length) {
+      lista.innerHTML = '<p class="lic-vacio">Todavía no hay canciones en el banco de esta filial.</p>';
+      return;
+    }
+    var resumen = '<div class="cancion-banco-resumen">' +
+      C.items.length + (C.items.length === 1 ? ' canción' : ' canciones') +
+      (C.max ? ' de ' + C.max : '') + '</div>';
+    lista.innerHTML = resumen + C.items.map(function (it) {
+      var idEsc = UI.esc(it.id);
+      var ori = it.origen === 'drive' ? 'Google Drive' : 'YouTube';
+      var sub = [];
+      if (it.artista) sub.push(UI.esc(it.artista));
+      if (it.propuestaNombre) sub.push('Propuesta por ' + UI.esc(it.propuestaNombre));
+      return '<div class="cancion-item" data-cancion-item="' + idEsc + '">' +
+        '<div class="cancion-item-info">' +
+          '<div class="cancion-item-cab">' +
+            '<span class="cancion-item-tit">' + UI.esc(it.titulo) + '</span>' +
+            '<span class="chip">' + ori + '</span>' +
+          '</div>' +
+          (sub.length ? '<div class="cancion-item-sub">' + sub.join(' · ') + '</div>' : '') +
+        '</div>' +
+        (it.puedeQuitar
+          ? '<div class="cancion-item-acc"><button type="button" class="btn btn-peligro lic-btn-sm" data-cancion-quitar="' + idEsc + '">' +
+              '<span class="material-symbols-rounded">delete</span> Quitar</button></div>'
+          : '') +
+      '</div>';
+    }).join('');
+  }
+
+  function abrirBanco() {
+    if (!Sesion.token) return;
+    var modal = UI.id('cancionBanco');
+    var lista = UI.id('cancionBancoLista');
+    if (!modal || !lista) return;
+    ponerBancoMsg('');
+    lista.innerHTML = '<p class="lic-vacio">Cargando canciones…</p>';
+    UI.mostrar(modal, true);
+    var tok = Sesion.token;
+    var gen = C.gen;
+    var req = ++C.bancoReq;
+    API.get({ accion: 'cancionBanco', token: tok })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen || C.bancoReq !== req) return;
+        if (!r || !r.ok) {
+          lista.innerHTML = '';
+          ponerBancoMsg((r && r.message) || 'No se pudo cargar el banco de canciones.');
+          return;
+        }
+        aplicarBanco(r);
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen || C.bancoReq !== req) return;
+        lista.innerHTML = '';
+        ponerBancoMsg((e && e.message) || 'Error de conexión');
+      });
+  }
+
+  function cerrarBanco() {
+    C.bancoReq++;
+    UI.confirmarCerrar(UI.id('cancionBancoLista'));
+    UI.mostrar(UI.id('cancionBanco'), false);
+  }
+
+  function guardarCancion(ev) {
+    if (ev) ev.preventDefault();
+    if (C.guardando || !Sesion.token) return;
+    ponerBancoMsg('');
+    C.guardando = true;
+    var btn = UI.id('cancionGuardar');
+    if (btn) btn.disabled = true;
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({
+      accion: 'cancionGuardar',
+      token: tok,
+      titulo: UI.id('cancionTitulo').value,
+      artista: UI.id('cancionArtista').value,
+      url: UI.id('cancionUrl').value
+    }).then(function (r) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      if (!r || !r.ok) {
+        ponerBancoMsg((r && r.message) || 'No se pudo guardar la canción.');
+        return;
+      }
+      UI.id('cancionTitulo').value = '';
+      UI.id('cancionArtista').value = '';
+      UI.id('cancionUrl').value = '';
+      aplicarBanco(r);
+      UI.toast('Canción guardada en el banco.', 'ok');
+    }).catch(function (e) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      ponerBancoMsg((e && e.message) || 'Error de conexión');
+    }).then(function () {
+      if (C.gen !== gen) return;
+      C.guardando = false;
+      var b = UI.id('cancionGuardar');
+      if (b) b.disabled = false;
+    });
+  }
+
+  function preguntarQuitar(id, btn) {
+    if (!id || C.quitando || !Sesion.token) return;
+    UI.confirmarCerrar(UI.id('cancionBancoLista'));
+    var it = C.items.filter(function (x) { return x.id === id; })[0];
+    UI.confirmarAlLado(btn, {
+      pregunta: '¿Quitar «' + (it ? it.titulo : 'esta canción') + '» del banco?',
+      siHtml: '<span class="material-symbols-rounded">delete</span> Sí, quitar',
+      claseSi: 'btn btn-peligro lic-btn-sm',
+      idSi: 'cancionQuitarSi',
+      idNo: 'cancionQuitarNo'
+    }, function (btnSi, cerrar) {
+      quitarCancion(id, btnSi, cerrar);
+    });
+  }
+
+  function quitarCancion(id, btnSi, cerrar) {
+    if (!id || C.quitando || !Sesion.token) return;
+    C.quitando = true;
+    if (btnSi) btnSi.disabled = true;
+    var btnNo = UI.id('cancionQuitarNo');
+    if (btnNo) btnNo.disabled = true;
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({ accion: 'cancionQuitar', token: tok, id: id })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        if (!r || !r.ok) {
+          ponerBancoMsg((r && r.message) || 'No se pudo quitar la canción.');
+          if (cerrar) cerrar();
+          return;
+        }
+        ponerBancoMsg('');
+        aplicarBanco(r);
+        UI.toast('Canción quitada del banco.', 'ok');
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        ponerBancoMsg((e && e.message) || 'Error de conexión');
+        if (cerrar) cerrar();
+      })
+      .then(function () {
+        if (C.gen !== gen) return;
+        C.quitando = false;
+      });
+  }
+
+  function conectar() {
+    var franja = UI.id('cancionFranja');
+    if (franja) {
+      franja.addEventListener('click', function (ev) {
+        var bAbrir = ev.target.closest && ev.target.closest('[data-cancion-banco-abrir]');
+        if (bAbrir) { abrirBanco(); return; }
+        var bOp = ev.target.closest && ev.target.closest('[data-cancion-opcion]');
+        if (bOp) { votar(bOp.getAttribute('data-cancion-opcion')); }
+      });
+    }
+    var modal = UI.id('cancionBanco');
+    if (modal) {
+      modal.addEventListener('click', function (ev) {
+        if (ev.target === modal) { cerrarBanco(); return; }
+        var bCerrar = ev.target.closest && ev.target.closest('[data-cancion-banco-cerrar]');
+        if (bCerrar) { cerrarBanco(); }
+      });
+    }
+    var form = UI.id('cancionForm');
+    if (form) form.addEventListener('submit', guardarCancion);
+    var lista = UI.id('cancionBancoLista');
+    if (lista) {
+      lista.addEventListener('click', function (ev) {
+        var bQ = ev.target.closest && ev.target.closest('[data-cancion-quitar]');
+        if (bQ) preguntarQuitar(bQ.getAttribute('data-cancion-quitar'), bQ);
+      });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && modal && !modal.classList.contains('oculto')) cerrarBanco();
+    });
+  }
+
+  function limpiar() {
+    C.gen++;
+    C.bancoReq++;
+    C.estado = null;
+    C.votando = false;
+    C.votoError = '';
+    C.items = [];
+    C.max = 0;
+    C.filial = '';
+    C.guardando = false;
+    C.quitando = false;
+    var franja = UI.id('cancionFranja');
+    if (franja) {
+      UI.mostrar(franja, false);
+      franja.removeAttribute('data-firma');
+      franja.innerHTML = '';
+    }
+    UI.mostrar(UI.id('cancionBanco'), false);
+    var lista = UI.id('cancionBancoLista');
+    if (lista) lista.innerHTML = '';
+    ponerBancoMsg('');
+    var tit = UI.id('cancionBancoTitTxt');
+    if (tit) tit.textContent = 'Banco de canciones';
+    ['cancionTitulo', 'cancionArtista', 'cancionUrl'].forEach(function (id) {
+      var el = UI.id(id);
+      if (el) el.value = '';
+    });
+    var btnG = UI.id('cancionGuardar');
+    if (btnG) btnG.disabled = false;
+  }
+
+  return {
+    aplicar: aplicar,
+    conectar: conectar,
+    limpiar: limpiar
+  };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
    App — router y arranque
    ══════════════════════════════════════════════════════════════════════════ */
 var App = (function () {
@@ -5916,6 +6511,7 @@ var App = (function () {
     Sala.salir();
     Dashboard.desactivar();
     Licencias.limpiar();
+    Cancion.limpiar();
     UI.mostrar(UI.id('app'), false);
     UI.mostrar(UI.id('login'), true);
     UI.mostrar(UI.id('loginEntrando'), false);
@@ -5942,7 +6538,7 @@ var App = (function () {
     UI.mostrar(UI.id('loginAviso'), !!msg);
   }
 
-  function entrarApp(usuario, salas, ingreso, licPendientes) {
+  function entrarApp(usuario, salas, ingreso, licPendientes, cancion) {
     arranqueResuelto();
     // Antes de pintar nada: `irA('dashboard')` activa el Dashboard, y si las salas
     // llegan después ya disparó su propio pedido y el ahorro se pierde.
@@ -5955,6 +6551,8 @@ var App = (function () {
     aplicarIngreso(ingreso);
     Licencias.limpiar();
     Licencias.mostrarAviso(licPendientes);
+    Cancion.limpiar();
+    Cancion.aplicar(cancion || null);
     UI.mostrar(UI.id('login'), false);
     UI.mostrar(UI.id('app'), true);
     irA('dashboard');
@@ -5978,7 +6576,7 @@ var App = (function () {
         if (!r || !r.ok) { avisoLogin((r && r.message) || 'No se pudo ingresar.'); return; }
         Sesion.guardar(r.token, r.usuario, recordar);
         UI.id('loginPass').value = '';
-        entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes);
+        entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion);
       })
       .catch(function (err) { avisoLogin(err.message || 'Error de conexión.'); })
       .then(function () { btn.disabled = false; });
@@ -6041,7 +6639,7 @@ var App = (function () {
       : pedirYo();
     pedido
       .then(function (r) {
-        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes); return; }
+        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion); return; }
         throw new Error((r && r.message) || 'El servidor no pudo confirmar la sesión.');
       })
       .catch(function () {
@@ -6100,6 +6698,7 @@ var App = (function () {
     Pozo.conectar();
     Reuniones.conectar();
     Licencias.conectar();
+    Cancion.conectar();
     UI.id('btnVolverSalas').addEventListener('click', function () { irA('dashboard'); });
     UI.id('btnRecargarAsistencia').addEventListener('click', Asistencia.cargar);
     UI.id('btnGuardarApi').addEventListener('click', Config.guardar);
