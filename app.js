@@ -3796,14 +3796,14 @@ var Equipo = (function () {
    */
   function situ(p) { return p.situacion || (p.estado === 'PRESENTE' ? 'PRESENTE' : 'AUSENTE'); }
   function medido(p) { return p.medido || (p.automatico === 'VALIDADO' ? 'PRESENTE' : 'AUSENTE'); }
-  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente; con licencia no. */
-  function pendiente(p) { return situ(p) !== 'LICENCIA' && (!p.revisado || !!p.entroDespues); }
+  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente; con licencia o feriado no. */
+  function pendiente(p) { var s = situ(p); return s !== 'LICENCIA' && s !== 'FERIADO' && (!p.revisado || !!p.entroDespues); }
   /** Lo que confirma «Confirmar los N presentes»: presente A TIEMPO según el portal y sin revisar. */
   function confirmable(p) { return !p.revisado && medido(p) === 'PRESENTE' && situ(p) === 'PRESENTE'; }
 
-  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes → licencias. */
+  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes → licencias y feriados. */
   // ENTRANDO: está en la sala y todavía no completó su minuto. Se mira, pero no apura.
-  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3, LICENCIA: 4 };
+  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3, LICENCIA: 4, FERIADO: 4 };
   function peso(p) { return p.entroDespues ? 0 : (PESO[situ(p)] || 1); }
   function orden(a, b) {
     if (peso(a) !== peso(b)) return peso(a) - peso(b);
@@ -3870,6 +3870,12 @@ var Equipo = (function () {
       else if (p.revisado) partes.push('<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>');
       return partes.join(' · ');
     }
+    if (s === 'FERIADO') {
+      partes.push('Feriado');
+      if (p.guardando) partes.push('<span class="eq-guardando">guardando…</span>');
+      else if (p.revisado) partes.push('<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>');
+      return partes.join(' · ');
+    }
     if (s === 'ENTRANDO') partes.push('En la sala desde las <span class="eq-hora">' + UI.hora(p.ingreso) + '</span> · se está registrando');
     else if (p.ingreso) partes.push('<span class="eq-hora">Ingreso ' + UI.hora(p.ingreso) + '</span>');
     else if (s === 'SIN_ENTRAR') partes.push('Todavía no entró a la sala');
@@ -3926,11 +3932,13 @@ var Equipo = (function () {
         '</div>' +
         (s === 'LICENCIA'
           ? '<div class="eq-botones"><span class="chip chip-azul" data-lic-chip>Licencia</span></div>'
-          : (edita
-              ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
-                  (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
-              : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
-                  ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>')) +
+          : (s === 'FERIADO'
+              ? '<div class="eq-botones"><span class="chip chip-azul" data-cal-chip>Feriado</span></div>'
+              : (edita
+                  ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
+                      (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
+                  : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
+                      ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>'))) +
       '</div>';
 
     // 🔴 La franja roja de «entró después» (decisión 23). No se corrige sola: el jefe decide.
@@ -3971,9 +3979,9 @@ var Equipo = (function () {
     } else if (p.observacion) {
       html += '<div class="eq-obs"><span class="material-symbols-rounded">edit_note</span><span>' +
         '<strong>Observación:</strong> «' + UI.esc(p.observacion) + '» <span class="eq-lave">· La ve la persona</span></span>' +
-        (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
+        (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
       '</div>';
-    } else if (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA') {
+    } else if (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO') {
       html += '<button type="button" class="eq-link eq-mas" data-observar="' + e + '">+ Observación</button>';
     }
     return html + '</div>';
@@ -4379,11 +4387,16 @@ var Equipo = (function () {
       chip(cuenta('SIN_ENTRAR'), 'sin entrar', 'sin entrar', '') +
       chip(ausentes, 'ausente', 'ausentes', 'chip-rojo') +
       chip(cuenta('LICENCIA'), 'con licencia', 'con licencia', 'chip-azul') +
+      chip(cuenta('FERIADO'), 'en feriado', 'en feriado', 'chip-azul') +
       '<span class="chip">' + pend + ' sin revisar</span>';
     UI.id('equipoAviso').innerHTML =
       (r.licenciasIlegibles
         ? '<div class="aviso aviso-error" data-lic-ilegibles><span class="material-symbols-rounded">warning</span>' +
           '<span>No se pudieron leer las licencias. La lista no puede mostrar quién tiene licencia.</span></div>'
+        : '') +
+      (r.feriadosIlegibles
+        ? '<div class="aviso aviso-error" data-cal-ilegibles><span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron leer los feriados. La lista no puede mostrar quién tiene feriado.</span></div>'
         : '') +
       (r.puedeEditar ? '' :
         '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span><span>' +
@@ -4638,6 +4651,10 @@ var Asistencia = (function () {
       (r.licenciasIlegibles
         ? '<div class="aviso aviso-error" data-lic-ilegibles><span class="material-symbols-rounded">warning</span>' +
           '<span>No se pudieron leer las licencias. La lista no puede mostrar quién tiene licencia.</span></div>'
+        : '') +
+      (r.feriadosIlegibles
+        ? '<div class="aviso aviso-error" data-cal-ilegibles><span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron leer los feriados. La lista no puede mostrar quién tiene feriado.</span></div>'
         : '') +
       (r.puedeEditar ? '' :
         '<div class="aviso aviso-info"><span class="material-symbols-rounded">lock_clock</span>' +
@@ -6436,6 +6453,680 @@ var Cancion = (function () {
 
 
 /* ══════════════════════════════════════════════════════════════════════════
+   Calendario — feriados: franja y aviso en Salas, calendario en Reuniones
+   ══════════════════════════════════════════════════════════════════════════ */
+var Calendario = (function () {
+  var DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+  var C = {
+    gen: 0,
+    req: 0,
+    datos: null,
+    guardando: false,
+    confirmarAnular: null,
+    anulando: {},
+    decidiendo: {},
+    cambiandoDepto: {}
+  };
+
+  /** «yyyy-MM-dd» → «Jue 10/12» sin pasar por Date(iso) en UTC. Con el año si no es el de
+   *  hoy (el del servidor): las propuestas abarcan más de un año y «Vie 25/12 Navidad»
+   *  confirmada al lado de «Sáb 25/12 Navidad» propuesta se leía como un duplicado. */
+  function fechaLegible(ymd) {
+    var p = String(ymd || '').split('-');
+    if (p.length !== 3) return String(ymd || '');
+    var a = parseInt(p[0], 10), m = parseInt(p[1], 10), d = parseInt(p[2], 10);
+    if (!a || !m || !d) return String(ymd || '');
+    var dt = new Date(a, m - 1, d, 12);
+    var sem = isNaN(dt.getTime()) ? '' : (DIAS_SEM[dt.getDay()] + ' ');
+    var hoyA = C.datos && C.datos.hoy ? String(C.datos.hoy).slice(0, 4) : '';
+    var anio = hoyA && p[0] !== hoyA ? '/' + p[0] : '';
+    return sem + p[2] + '/' + p[1] + anio;
+  }
+
+  function turnoTxt(t) {
+    return String(t || '').toUpperCase() === 'TARDE'
+      ? 'Medio día (desde las 13:00)'
+      : 'Día entero';
+  }
+
+  function pintarFranja(feriados) {
+    var cont = UI.id('calFranja');
+    if (!cont) return;
+    var lista = Array.isArray(feriados) ? feriados : [];
+    if (!lista.length) {
+      UI.mostrar(cont, false);
+      cont.innerHTML = '';
+      return;
+    }
+    cont.innerHTML =
+      '<div class="cal-franja-cab">' +
+        '<span class="cal-franja-ico"><span class="material-symbols-rounded">event_busy</span></span>' +
+        '<div class="cal-franja-cab-txt">' +
+          '<h3>Próximos feriados</h3>' +
+          '<p>Un feriado de día entero se trata como domingo; medio día rige desde las 13:00.</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cal-franja-lista">' +
+        lista.map(function (f) {
+          var esTarde = String(f.turno || '').toUpperCase() === 'TARDE';
+          return '<div class="cal-franja-it" data-cal-feriado="' + UI.esc(f.fecha) + '">' +
+            '<div class="cal-franja-izq">' +
+              '<span class="cal-fecha-tag">' + UI.esc(fechaLegible(f.fecha)) + '</span>' +
+              '<span class="cal-franja-nom">' + UI.esc(f.nombre) + '</span>' +
+            '</div>' +
+            '<span class="chip ' + (esTarde ? 'chip-ambar' : 'chip-azul') + '">' + UI.esc(turnoTxt(f.turno)) + '</span>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+    UI.mostrar(cont, true);
+  }
+
+  function pintarPropAviso(n) {
+    var aviso = UI.id('calPropAviso');
+    var txt = UI.id('calPropAvisoTxt');
+    if (!aviso || !txt) return;
+    var cant = typeof n === 'number' && n > 0 ? n : 0;
+    if (!cant) {
+      UI.mostrar(aviso, false);
+      txt.innerHTML = '';
+      return;
+    }
+    txt.innerHTML =
+      '<strong>' + (cant === 1
+        ? 'Hay 1 feriado de la lista oficial sin confirmar en los próximos 7 días'
+        : 'Hay ' + cant + ' feriados de la lista oficial sin confirmar en los próximos 7 días') + '</strong>' +
+      '<p>Revise y confirme o descarte las propuestas en el calendario de Reuniones.</p>';
+    UI.mostrar(aviso, true);
+  }
+
+  function aplicarAlEntrar(feriados, propuestasPronto) {
+    pintarFranja(feriados);
+    pintarPropAviso(propuestasPronto);
+  }
+
+  /* ── El calendario en Reuniones ────────────────────────────────────── */
+
+  function nombreFilial(valor) {
+    if (!valor) return 'Todas las filiales';
+    var fs = (C.datos && C.datos.filiales) || [];
+    for (var i = 0; i < fs.length; i++) {
+      if (fs[i].valor === valor) return fs[i].nombre || valor;
+    }
+    return valor;
+  }
+
+  function ponerErrorForm(msg) {
+    var form = UI.id('calForm');
+    if (!form) return;
+    var el = form.querySelector('[data-cal-error]');
+    if (!el) return;
+    el.textContent = msg || '';
+    UI.mostrar(el, !!msg);
+  }
+
+  function ponerErrorCarga(msg) {
+    var wrap = UI.id('calErrorCargaWrap');
+    if (!wrap) return;
+    if (!msg) {
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.innerHTML =
+      '<div class="aviso aviso-error" data-cal-error-carga role="alert">' +
+        '<span class="material-symbols-rounded">error</span>' +
+        '<span>' + UI.esc(msg) + '</span>' +
+      '</div>';
+  }
+
+  function pintarCitas(citas) {
+    var wrap = UI.id('calCitasWrap');
+    if (!wrap) return;
+    if (citas === null || citas === undefined) {
+      wrap.innerHTML =
+        '<div class="aviso aviso-error" data-cal-citas role="status">' +
+          '<span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron contar las citas de ese día.</span>' +
+        '</div>';
+      return;
+    }
+    var total = Number(citas.total || 0);
+    if (!total) {
+      wrap.innerHTML =
+        '<div class="aviso aviso-ok" data-cal-citas role="status">' +
+          '<span class="material-symbols-rounded">check_circle</span>' +
+          '<span>No hay citas agendadas ese día.</span>' +
+        '</div>';
+      return;
+    }
+    var det = (citas.porEjecutivo || []).map(function (x) {
+      return x.ejecutivo + ' (' + x.n + ')';
+    }).join(', ');
+    var txt = (total === 1
+      ? 'Hay 1 cita agendada ese día' + (det ? ': ' + det : '') + '. Se avisa, no se toca.'
+      : 'Hay ' + total + ' citas agendadas ese día' + (det ? ': ' + det : '') + '. Se avisan, no se tocan.');
+    wrap.innerHTML =
+      '<div class="aviso aviso-info" data-cal-citas role="status">' +
+        '<span class="material-symbols-rounded">info</span>' +
+        '<span>' + UI.esc(txt) + '</span>' +
+      '</div>';
+  }
+
+  function poblarFilialesForm() {
+    var sel = UI.id('calFilial');
+    if (!sel || !C.datos) return;
+    var form = UI.id('calForm');
+    var formAbierto = form && !form.classList.contains('oculto');
+    var previo = sel.value;
+    var ops = [];
+    if (C.datos.puedeTodas) {
+      ops.push({ valor: '', nombre: 'Todas las filiales' });
+    }
+    (C.datos.filiales || []).forEach(function (f) {
+      ops.push({ valor: f.valor, nombre: f.nombre || f.valor });
+    });
+    sel.innerHTML = ops.map(function (o) {
+      return '<option value="' + UI.esc(o.valor) + '">' + UI.esc(o.nombre) + '</option>';
+    }).join('');
+    if (formAbierto && ops.some(function (o) { return o.valor === previo; })) {
+      sel.value = previo;
+    }
+  }
+
+  function pintarLista() {
+    var wrap = UI.id('calListaWrap');
+    if (!wrap || !C.datos) return;
+    var hoy = C.datos.hoy || '';
+    var lista = (C.datos.excepciones || []).filter(function (x) {
+      return x.estado === 'confirmada' && (!hoy || x.fecha >= hoy);
+    });
+    var html = '<h4 class="cal-sec-tit">Feriados confirmados</h4>';
+    if (!lista.length) {
+      wrap.innerHTML = html + '<p class="cal-vacio">No hay feriados confirmados de hoy en adelante.</p>';
+      return;
+    }
+    html += '<div class="cal-lista">' + lista.map(function (x) {
+      var idEsc = UI.esc(x.id);
+      var esTarde = String(x.turno || '').toUpperCase() === 'TARDE';
+      var acc = '';
+      if (x.anulable) {
+        if (C.confirmarAnular === x.id) {
+          var dis = C.anulando[x.id] ? ' disabled' : '';
+          acc = '<span class="cal-confirmar-anular">' +
+            '<span class="cal-conf-txt">¿Anular?</span>' +
+            '<button type="button" class="btn btn-peligro lic-btn-sm" data-cal-anular-si="' + idEsc + '"' + dis + '>Sí, anular</button>' +
+            '<button type="button" class="btn lic-btn-sm" data-cal-anular-no="' + idEsc + '"' + dis + '>Cancelar</button>' +
+          '</span>';
+        } else {
+          acc = '<button type="button" class="btn btn-peligro lic-btn-sm" data-cal-anular="' + idEsc + '">' +
+            '<span class="material-symbols-rounded">delete</span> Anular</button>';
+        }
+      }
+      return '<div class="cal-fila" data-cal-fila="' + idEsc + '">' +
+        '<div class="cal-fila-info">' +
+          '<div class="cal-fila-cab">' +
+            '<span class="cal-fecha-tag">' + UI.esc(fechaLegible(x.fecha)) + '</span>' +
+            '<span class="cal-fila-nom">' + UI.esc(x.nombre) + '</span>' +
+          '</div>' +
+          '<div class="cal-fila-meta">' +
+            '<span class="chip ' + (esTarde ? 'chip-ambar' : 'chip-azul') + '">' + UI.esc(turnoTxt(x.turno)) + '</span>' +
+            '<span>' + UI.esc(nombreFilial(x.filial)) + '</span>' +
+          '</div>' +
+        '</div>' +
+        (acc ? '<div class="cal-fila-acc">' + acc + '</div>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+    wrap.innerHTML = html;
+  }
+
+  function pintarPropuestas() {
+    var wrap = UI.id('calPropsWrap');
+    if (!wrap || !C.datos) return;
+    var props = C.datos.propuestas || [];
+    var html = '<h4 class="cal-sec-tit">Propuestas de la lista oficial</h4>';
+    if (!props.length) {
+      wrap.innerHTML = html + '<p class="cal-vacio">No hay feriados oficiales pendientes de confirmar.</p>';
+      return;
+    }
+    html += '<div class="cal-lista">' + props.map(function (p) {
+      var fil = p.filial || '';
+      var llave = p.clave + '§' + fil;
+      var dis = C.decidiendo[llave] ? ' disabled' : '';
+      return '<div class="cal-fila cal-prop" data-cal-prop data-clave="' + UI.esc(p.clave) + '" data-filial="' + UI.esc(fil) + '">' +
+        '<div class="cal-fila-info">' +
+          '<div class="cal-fila-cab">' +
+            '<span class="cal-fecha-tag">' + UI.esc(fechaLegible(p.fecha)) + '</span>' +
+            '<span class="cal-fila-nom">' + UI.esc(p.nombre) + '</span>' +
+          '</div>' +
+          '<div class="cal-fila-meta">' +
+            '<span>' + UI.esc(nombreFilial(fil)) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cal-fila-acc">' +
+          '<button type="button" class="btn btn-verde lic-btn-sm" data-cal-confirmar' + dis + '>' +
+            '<span class="material-symbols-rounded">check_circle</span> Confirmar</button>' +
+          '<button type="button" class="btn lic-btn-sm" data-cal-descartar' + dis + '>' +
+            '<span class="material-symbols-rounded">cancel</span> Descartar</button>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+    wrap.innerHTML = html;
+  }
+
+  function pintarDeptos() {
+    var wrap = UI.id('calDeptosWrap');
+    if (!wrap || !C.datos) return;
+    var filiales = C.datos.filiales || [];
+    var deptos = C.datos.departamentos || [];
+    if (!filiales.length) {
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.innerHTML =
+      '<h4 class="cal-sec-tit">Departamento de cada filial</h4>' +
+      '<p class="cal-ayuda">El departamento define qué feriados departamentales se proponen para cada filial.</p>' +
+      '<div class="cal-deptos-grid">' +
+        filiales.map(function (f, i) {
+          var selId = 'calDepto-' + i;
+          var actual = f.departamento || '';
+          var dis = C.cambiandoDepto[f.valor] ? ' disabled' : '';
+          var ops = '<option value=""' + (!actual ? ' selected' : '') + '>Sin departamento</option>' +
+            deptos.map(function (d) {
+              return '<option value="' + UI.esc(d.valor) + '"' + (d.valor === actual ? ' selected' : '') + '>' +
+                UI.esc(d.nombre) + '</option>';
+            }).join('');
+          return '<div class="cal-depto-item">' +
+            '<label for="' + selId + '"><span class="material-symbols-rounded">location_on</span> ' + UI.esc(f.nombre || f.valor) + '</label>' +
+            '<select id="' + selId + '" data-cal-depto="' + UI.esc(f.valor) + '"' + dis + '>' + ops + '</select>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+  }
+
+  function mostrarFalloCarga(msg) {
+    var caja = UI.id('calCaja');
+    C.datos = null;
+    C.confirmarAnular = null;
+    ponerErrorCarga(msg);
+    UI.mostrar(UI.id('calEstadoCarga'), false);
+    UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+    cerrarForm(true);
+    UI.mostrar(UI.id('calContenido'), false);
+    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap'].forEach(function (id) {
+      var el = UI.id(id);
+      if (el) el.innerHTML = '';
+    });
+    if (caja) caja.setAttribute('data-listo', 'error');
+  }
+
+  function aplicarCalendario(r) {
+    var caja = UI.id('calCaja');
+    if (!r || !r.ok) {
+      mostrarFalloCarga((r && r.message) || 'No se pudo leer el calendario.');
+      return;
+    }
+    C.datos = r;
+    if (C.confirmarAnular && !(r.excepciones || []).some(function (x) {
+      return x.id === C.confirmarAnular && x.estado === 'confirmada' && x.anulable;
+    })) {
+      C.confirmarAnular = null;
+    }
+    ponerErrorCarga('');
+    UI.mostrar(UI.id('calEstadoCarga'), false);
+    UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), true);
+    UI.mostrar(UI.id('calContenido'), true);
+    poblarFilialesForm();
+    pintarLista();
+    pintarPropuestas();
+    pintarDeptos();
+    if (caja) caja.setAttribute('data-listo', '1');
+  }
+
+  function cargar(silencioso) {
+    if (!Sesion.token) return;
+    var caja = UI.id('calCaja');
+    if (!silencioso) {
+      if (caja) caja.removeAttribute('data-listo');
+      ponerErrorCarga('');
+      UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+      UI.mostrar(UI.id('calContenido'), false);
+      var est = UI.id('calEstadoCarga');
+      if (est) {
+        est.textContent = 'Cargando calendario…';
+        UI.mostrar(est, true);
+      }
+    }
+    var tok = Sesion.token;
+    var gen = C.gen;
+    var req = ++C.req;
+    API.get({ accion: 'calendario', token: tok })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen || C.req !== req) return;
+        aplicarCalendario(r);
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen || C.req !== req) return;
+        mostrarFalloCarga((e && e.message) || 'Error de conexión');
+      });
+  }
+
+  function abrirForm() {
+    var form = UI.id('calForm');
+    if (!form || !C.datos) return;
+    var estabaOculto = form.classList.contains('oculto');
+    poblarFilialesForm();
+    if (estabaOculto) {
+      if (UI.id('calFecha')) UI.id('calFecha').value = '';
+      if (UI.id('calTurno')) UI.id('calTurno').value = 'DIA';
+      if (UI.id('calNombre')) UI.id('calNombre').value = '';
+      ponerErrorForm('');
+    }
+    UI.mostrar(form, true);
+    var fec = UI.id('calFecha');
+    if (fec) fec.focus();
+  }
+
+  function cerrarForm(vaciar) {
+    var form = UI.id('calForm');
+    if (!form) return;
+    ponerErrorForm('');
+    if (vaciar) {
+      if (UI.id('calFecha')) UI.id('calFecha').value = '';
+      if (UI.id('calTurno')) UI.id('calTurno').value = 'DIA';
+      if (UI.id('calNombre')) UI.id('calNombre').value = '';
+    }
+    UI.mostrar(form, false);
+  }
+
+  function guardarFeriado(ev) {
+    if (ev) ev.preventDefault();
+    if (C.guardando || !Sesion.token) return;
+    var form = UI.id('calForm');
+    var btn = form && form.querySelector('button[data-cal-guardar]');
+    var fecha = UI.id('calFecha') ? UI.id('calFecha').value : '';
+    var turno = UI.id('calTurno') ? UI.id('calTurno').value : '';
+    var filial = UI.id('calFilial') ? UI.id('calFilial').value : '';
+    var nombre = UI.id('calNombre') ? UI.id('calNombre').value : '';
+    ponerErrorForm('');
+    var citasWrap = UI.id('calCitasWrap');
+    if (citasWrap) citasWrap.innerHTML = '';
+
+    C.guardando = true;
+    if (btn) btn.disabled = true;
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({
+      accion: 'calendarioGuardar',
+      token: tok,
+      fecha: fecha,
+      turno: turno,
+      filial: filial,
+      nombre: nombre
+    }).then(function (r) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      if (!r || !r.ok) {
+        ponerErrorForm((r && r.message) || 'No se pudo guardar el feriado.');
+        return;
+      }
+      pintarCitas(r.citas);
+      UI.toast('Feriado guardado.', 'ok');
+      if (r.publicado === false) {
+        UI.toast('El feriado se guardó, pero no se pudo publicar en la hoja compartida.', 'error', 9000);
+      }
+      cerrarForm(true);
+      cargar(true);
+    }).catch(function (e) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      ponerErrorForm((e && e.message) || 'Error de conexión');
+    }).then(function () {
+      if (C.gen !== gen) return;
+      C.guardando = false;
+      if (btn && btn.isConnected) btn.disabled = false;
+    });
+  }
+
+  function decidirPropuesta(fila, confirmar) {
+    if (!fila || !Sesion.token) return;
+    var clave = fila.getAttribute('data-clave') || '';
+    var filial = fila.getAttribute('data-filial') || '';
+    var llave = clave + '§' + filial;
+    if (!clave || C.decidiendo[llave]) return;
+
+    C.decidiendo[llave] = true;
+    if (confirmar) {
+      var citasWrap = UI.id('calCitasWrap');
+      if (citasWrap) citasWrap.innerHTML = '';
+    }
+    Array.prototype.forEach.call(fila.querySelectorAll('button'), function (b) { b.disabled = true; });
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({
+      accion: confirmar ? 'calendarioConfirmar' : 'calendarioDescartar',
+      token: tok,
+      clave: clave,
+      filial: filial
+    }).then(function (r) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      if (!r || !r.ok) {
+        UI.toast((r && r.message) || 'No se pudo actualizar la propuesta.', 'error');
+        return;
+      }
+      if (confirmar) {
+        pintarCitas(r.citas);
+        UI.toast('Feriado confirmado.', 'ok');
+        if (r.publicado === false) {
+          UI.toast('El feriado se confirmó, pero no se pudo publicar en la hoja compartida.', 'error', 9000);
+        }
+      } else {
+        UI.toast('Propuesta descartada.', 'ok');
+      }
+      cargar(true);
+    }).catch(function (e) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      UI.toast((e && e.message) || 'Error de conexión', 'error');
+    }).then(function () {
+      if (C.gen !== gen) return;
+      delete C.decidiendo[llave];
+      if (fila.isConnected) {
+        Array.prototype.forEach.call(fila.querySelectorAll('button'), function (b) { b.disabled = false; });
+      }
+    });
+  }
+
+  function anularFeriado(id, btn) {
+    if (!id || C.anulando[id] || !Sesion.token) return;
+    C.anulando[id] = true;
+    var fila = btn && btn.closest ? btn.closest('[data-cal-fila]') : null;
+    if (fila) {
+      Array.prototype.forEach.call(fila.querySelectorAll('button'), function (b) { b.disabled = true; });
+    } else if (btn) {
+      btn.disabled = true;
+    }
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({ accion: 'calendarioAnular', token: tok, id: id })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        if (!r || !r.ok) {
+          UI.toast((r && r.message) || 'No se pudo anular el feriado.', 'error');
+          return;
+        }
+        C.confirmarAnular = null;
+        UI.toast('Feriado anulado.', 'ok');
+        if (r.publicado === false) {
+          UI.toast('El feriado se anuló, pero no se pudo actualizar la hoja compartida.', 'error', 9000);
+        }
+        cargar(true);
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        UI.toast((e && e.message) || 'Error de conexión', 'error');
+      })
+      .then(function () {
+        if (C.gen !== gen) return;
+        delete C.anulando[id];
+        if (fila && fila.isConnected) {
+          Array.prototype.forEach.call(fila.querySelectorAll('button'), function (b) { b.disabled = false; });
+        } else if (btn && btn.isConnected) {
+          btn.disabled = false;
+        }
+      });
+  }
+
+  function cambiarDepto(sel) {
+    if (!sel || !Sesion.token) return;
+    var filial = sel.getAttribute('data-cal-depto') || '';
+    var depto = sel.value || '';
+    if (!filial || C.cambiandoDepto[filial]) return;
+
+    var previo = '';
+    var fs = (C.datos && C.datos.filiales) || [];
+    for (var i = 0; i < fs.length; i++) {
+      if (fs[i].valor === filial) { previo = fs[i].departamento || ''; break; }
+    }
+
+    C.cambiandoDepto[filial] = true;
+    sel.disabled = true;
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post({ accion: 'calendarioDepto', token: tok, filial: filial, departamento: depto })
+      .then(function (r) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        if (!r || !r.ok) {
+          sel.value = previo;
+          UI.toast((r && r.message) || 'No se pudo guardar el departamento.', 'error');
+          return;
+        }
+        UI.toast('Departamento actualizado.', 'ok');
+        cargar(true);
+      })
+      .catch(function (e) {
+        if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+        sel.value = previo;
+        UI.toast((e && e.message) || 'Error de conexión', 'error');
+      })
+      .then(function () {
+        if (C.gen !== gen) return;
+        delete C.cambiandoDepto[filial];
+        if (sel.isConnected) sel.disabled = false;
+      });
+  }
+
+  function activar() {
+    cerrarForm(true);
+    C.confirmarAnular = null;
+    var citasWrap = UI.id('calCitasWrap');
+    if (citasWrap) citasWrap.innerHTML = '';
+    cargar(false);
+  }
+
+  function conectar() {
+    var btnIr = UI.$('#calPropAviso [data-cal-ir]');
+    if (btnIr) {
+      btnIr.addEventListener('click', function () {
+        App.irA('reuniones');
+        var caja = UI.id('calCaja');
+        if (caja && caja.scrollIntoView) caja.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    var btnAbrir = UI.$('#calCaja [data-cal-nuevo-abrir]');
+    if (btnAbrir) btnAbrir.addEventListener('click', abrirForm);
+    var btnCancelar = UI.id('btnCalCancelar');
+    if (btnCancelar) btnCancelar.addEventListener('click', function () { cerrarForm(false); });
+    var form = UI.id('calForm');
+    if (form) form.addEventListener('submit', guardarFeriado);
+
+    var listaWrap = UI.id('calListaWrap');
+    if (listaWrap) {
+      listaWrap.addEventListener('click', function (ev) {
+        var b = ev.target.closest && ev.target.closest('button');
+        if (!b) return;
+        var id;
+        if ((id = b.getAttribute('data-cal-anular'))) {
+          C.confirmarAnular = id;
+          pintarLista();
+          return;
+        }
+        if (b.getAttribute('data-cal-anular-no')) {
+          C.confirmarAnular = null;
+          pintarLista();
+          return;
+        }
+        if ((id = b.getAttribute('data-cal-anular-si'))) {
+          anularFeriado(id, b);
+        }
+      });
+    }
+
+    var propsWrap = UI.id('calPropsWrap');
+    if (propsWrap) {
+      propsWrap.addEventListener('click', function (ev) {
+        var bConf = ev.target.closest && ev.target.closest('[data-cal-confirmar]');
+        if (bConf) {
+          decidirPropuesta(bConf.closest('[data-cal-prop]'), true);
+          return;
+        }
+        var bDesc = ev.target.closest && ev.target.closest('[data-cal-descartar]');
+        if (bDesc) {
+          decidirPropuesta(bDesc.closest('[data-cal-prop]'), false);
+        }
+      });
+    }
+
+    var deptosWrap = UI.id('calDeptosWrap');
+    if (deptosWrap) {
+      deptosWrap.addEventListener('change', function (ev) {
+        var sel = ev.target.closest && ev.target.closest('select[data-cal-depto]');
+        if (sel) cambiarDepto(sel);
+      });
+    }
+  }
+
+  function limpiar() {
+    C.gen++;
+    C.req++;
+    C.datos = null;
+    C.guardando = false;
+    C.confirmarAnular = null;
+    C.anulando = {};
+    C.decidiendo = {};
+    C.cambiandoDepto = {};
+    pintarFranja([]);
+    pintarPropAviso(0);
+    var caja = UI.id('calCaja');
+    if (caja) caja.removeAttribute('data-listo');
+    UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+    ponerErrorCarga('');
+    var est = UI.id('calEstadoCarga');
+    if (est) {
+      est.textContent = '';
+      UI.mostrar(est, false);
+    }
+    var citasWrap = UI.id('calCitasWrap');
+    if (citasWrap) citasWrap.innerHTML = '';
+    cerrarForm(true);
+    var selFil = UI.id('calFilial');
+    if (selFil) selFil.innerHTML = '';
+    var btnG = UI.$('#calForm button[data-cal-guardar]');
+    if (btnG) btnG.disabled = false;
+    UI.mostrar(UI.id('calContenido'), false);
+    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap'].forEach(function (id) {
+      var el = UI.id(id);
+      if (el) el.innerHTML = '';
+    });
+  }
+
+  return {
+    aplicarAlEntrar: aplicarAlEntrar,
+    activar: activar,
+    conectar: conectar,
+    limpiar: limpiar
+  };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
    App — router y arranque
    ══════════════════════════════════════════════════════════════════════════ */
 var App = (function () {
@@ -6467,7 +7158,7 @@ var App = (function () {
     if (nombre === 'dashboard') Dashboard.activar();
     if (nombre === 'asistencia') Asistencia.cargar();
     if (nombre === 'config') Config.activar();
-    if (nombre === 'reuniones') Reuniones.activar();
+    if (nombre === 'reuniones') { Reuniones.activar(); Calendario.activar(); }
   }
 
   /*
@@ -6512,6 +7203,7 @@ var App = (function () {
     Dashboard.desactivar();
     Licencias.limpiar();
     Cancion.limpiar();
+    Calendario.limpiar();
     UI.mostrar(UI.id('app'), false);
     UI.mostrar(UI.id('login'), true);
     UI.mostrar(UI.id('loginEntrando'), false);
@@ -6538,7 +7230,7 @@ var App = (function () {
     UI.mostrar(UI.id('loginAviso'), !!msg);
   }
 
-  function entrarApp(usuario, salas, ingreso, licPendientes, cancion) {
+  function entrarApp(usuario, salas, ingreso, licPendientes, cancion, feriados, propuestasPronto) {
     arranqueResuelto();
     // Antes de pintar nada: `irA('dashboard')` activa el Dashboard, y si las salas
     // llegan después ya disparó su propio pedido y el ahorro se pierde.
@@ -6553,6 +7245,8 @@ var App = (function () {
     Licencias.mostrarAviso(licPendientes);
     Cancion.limpiar();
     Cancion.aplicar(cancion || null);
+    Calendario.limpiar();
+    Calendario.aplicarAlEntrar(feriados, propuestasPronto);
     UI.mostrar(UI.id('login'), false);
     UI.mostrar(UI.id('app'), true);
     irA('dashboard');
@@ -6576,7 +7270,7 @@ var App = (function () {
         if (!r || !r.ok) { avisoLogin((r && r.message) || 'No se pudo ingresar.'); return; }
         Sesion.guardar(r.token, r.usuario, recordar);
         UI.id('loginPass').value = '';
-        entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion);
+        entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion, r.feriados, r.propuestasPronto);
       })
       .catch(function (err) { avisoLogin(err.message || 'Error de conexión.'); })
       .then(function () { btn.disabled = false; });
@@ -6639,7 +7333,7 @@ var App = (function () {
       : pedirYo();
     pedido
       .then(function (r) {
-        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion); return; }
+        if (r && r.ok) { entrarApp(r.usuario, r.salas, r.ingreso, r.licPendientes, r.cancion, r.feriados, r.propuestasPronto); return; }
         throw new Error((r && r.message) || 'El servidor no pudo confirmar la sesión.');
       })
       .catch(function () {
@@ -6699,6 +7393,7 @@ var App = (function () {
     Reuniones.conectar();
     Licencias.conectar();
     Cancion.conectar();
+    Calendario.conectar();
     UI.id('btnVolverSalas').addEventListener('click', function () { irA('dashboard'); });
     UI.id('btnRecargarAsistencia').addEventListener('click', Asistencia.cargar);
     UI.id('btnGuardarApi').addEventListener('click', Config.guardar);

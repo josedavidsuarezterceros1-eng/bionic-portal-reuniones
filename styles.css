@@ -1859,6 +1859,7 @@ tbody tr:hover { background: var(--surface); }
 .eq-s-ausente  { background: var(--rojo-soft); border-color: rgba(239, 68, 68, 0.30); }
 .eq-s-tarde    { background: var(--ambar-soft); border-color: rgba(245, 158, 11, 0.34); }
 .eq-s-licencia { background: var(--azul-soft); border-color: rgba(59, 130, 246, 0.28); }
+.eq-s-feriado  { background: var(--azul-soft); border-color: rgba(59, 130, 246, 0.28); }
 .eq-alerta     { border: 2px solid var(--rojo); }
 .eq-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .eq-foto { position: relative; flex: none; display: inline-flex; }
@@ -1872,6 +1873,7 @@ tbody tr:hover { background: var(--surface); }
 .eq-punto-ausente::after  { background: var(--rojo); }
 .eq-punto-entrando::after { background: var(--azul); }
 .eq-punto-licencia::after { background: var(--azul); }
+.eq-punto-feriado::after  { background: var(--azul); }
 .eq-id { flex: 1 1 200px; min-width: 0; font-size: 14px; line-height: 1.35; }
 .eq-nom { font: 700 14.5px/1.25 var(--font-display); color: var(--txt); }
 .eq-dim { color: var(--txt-dim); font-size: 13px; }
@@ -2580,4 +2582,296 @@ tbody tr:hover { background: var(--surface); }
   .cancion-item-acc [data-cancion-quitar] { width: 100%; }
   .cancion-form { padding: var(--sp-3); }
   .esc-cancion-cerrar { max-width: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   FERIADOS Y CALENDARIO (dic 2026) — franja en Salas, aviso y caja en Reuniones
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.cal-prop-aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+  padding: 14px 16px;
+  border: 1px solid rgba(37, 99, 235, 0.34);
+  border-radius: var(--r-lg);
+  background: var(--azul-soft);
+  color: var(--txt);
+  max-width: 100%;
+  overflow: hidden;
+}
+.cal-prop-aviso-txt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.cal-prop-aviso-txt .material-symbols-rounded {
+  font-size: 24px;
+  color: var(--txt-azul);
+  flex: none;
+  margin-top: 1px;
+}
+.cal-prop-aviso-txt strong {
+  display: block;
+  font: 700 15px/1.3 var(--font-display);
+  color: var(--txt);
+  overflow-wrap: anywhere;
+}
+.cal-prop-aviso-txt p {
+  font-size: 13px;
+  color: var(--txt-dim);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.cal-franja {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--sombra);
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.cal-franja-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cal-franja-ico {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  background: var(--azul-soft);
+  color: var(--txt-azul);
+}
+.cal-franja-ico .material-symbols-rounded { font-size: 21px; }
+.cal-franja-cab-txt { min-width: 0; }
+.cal-franja-cab-txt h3 { font-size: 16px; line-height: 1.25; color: var(--txt); margin: 0; }
+.cal-franja-cab-txt p { font-size: 13px; color: var(--txt-dim); margin: 2px 0 0; }
+.cal-franja-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.cal-franja-it {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cal-franja-izq {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.cal-fecha-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  background: var(--azul-soft);
+  color: var(--txt-azul);
+  font: 700 12.5px/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cal-franja-nom {
+  font: 700 14.5px/1.25 var(--font-display);
+  color: var(--txt);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .cal-prop-aviso { padding: 12px; }
+  .cal-prop-aviso [data-cal-ir] { width: 100%; }
+  .cal-franja { padding: 12px; }
+}
+
+/* ── Caja del calendario de feriados en Reuniones ── */
+.cal-caja {
+  margin-top: var(--sp-5);
+  scroll-margin-top: 84px;
+  padding: var(--sp-4);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.cal-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.cal-cab > div { flex: 1 1 220px; min-width: 0; }
+.cal-cab h3 { margin: 0; font-size: 18px; }
+.cal-sub { color: var(--txt-dim); font-size: 13px; margin-top: 2px; }
+
+.cal-form {
+  padding: var(--sp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  max-width: 100%;
+}
+.cal-form h4 { margin: 0; font-size: 15.5px; }
+.cal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.cal-form-grid .campo { min-width: 0; }
+.cal-form-grid input, .cal-form-grid select { width: 100%; min-width: 0; max-width: 100%; }
+.cal-form-acc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.cal-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+.cal-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.cal-sec-tit {
+  font: 700 12.5px/1.2 var(--font-txt);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--txt-mute);
+  margin: 0;
+}
+.cal-ayuda { font-size: 13px; color: var(--txt-dim); margin: -2px 0 4px; }
+.cal-vacio { color: var(--txt-mute); font-size: 13.5px; }
+
+.cal-lista { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cal-fila {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cal-prop {
+  background: var(--surface);
+}
+.cal-fila-info {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cal-fila-cab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cal-fila-nom {
+  font: 700 14.5px/1.25 var(--font-display);
+  color: var(--txt);
+  overflow-wrap: anywhere;
+}
+.cal-fila-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--txt-dim);
+}
+.cal-fila-acc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.cal-confirmar-anular {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cal-conf-txt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--txt-rojo);
+}
+
+.cal-deptos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.cal-depto-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  min-width: 0;
+}
+.cal-depto-item label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13.5px/1.2 var(--font-display);
+  color: var(--txt);
+}
+.cal-depto-item label .material-symbols-rounded { font-size: 17px; color: var(--txt-azul); }
+.cal-depto-item select { width: 100%; min-width: 0; max-width: 100%; }
+
+@media (max-width: 520px) {
+  .cal-caja { padding: var(--sp-3); scroll-margin-top: 116px; }
+  .cal-cab [data-cal-nuevo-abrir] { width: 100%; }
+  .cal-form { padding: var(--sp-3); }
+  .cal-fila { padding: 10px 12px; }
+  .cal-fila-acc { width: 100%; margin-left: 0; }
 }
