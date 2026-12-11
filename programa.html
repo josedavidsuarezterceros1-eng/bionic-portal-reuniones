@@ -6000,9 +6000,34 @@ window.Flynn = (() => {
           if (!f) return;
           var rd = new FileReader();
           rd.onload = function () {
-            currentQrSrc = String(rd.result || '');
-            try { localStorage.setItem('bm_qr_img', currentQrSrc); } catch (e) {}
-            paintQrVisuals();
+            // Una foto del QR sacada con el celular pesa varios MB y no entra en el almacenamiento
+            // del navegador (QuotaExceededError): se achica a 900 px antes de guardarla y, si igual
+            // no entra, se avisa en el botón (antes se perdía en silencio al recargar).
+            var original = String(rd.result || '');
+            var guardar = function (src) {
+              currentQrSrc = src;
+              var ok = true;
+              try { localStorage.setItem('bm_qr_img', src); } catch (e) { ok = false; }
+              paintQrVisuals();
+              var txt = btnQrUpload.textContent;
+              btnQrUpload.textContent = ok ? '✓ QR guardado' : '⚠ QR no guardado: use una imagen más chica';
+              setTimeout(function () { btnQrUpload.textContent = txt; }, ok ? 2500 : 6000);
+            };
+            var img = new Image();
+            img.onload = function () {
+              var lado = Math.max(img.naturalWidth, img.naturalHeight);
+              if (lado <= 900 && original.length < 1500000) { guardar(original); return; }
+              var k = 900 / lado, cv = document.createElement('canvas');
+              cv.width = Math.max(1, Math.round(img.naturalWidth * Math.min(1, k)));
+              cv.height = Math.max(1, Math.round(img.naturalHeight * Math.min(1, k)));
+              var g = cv.getContext('2d');
+              g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+              g.drawImage(img, 0, 0, cv.width, cv.height);
+              var png = cv.toDataURL('image/png');
+              guardar(png.length < 1500000 ? png : cv.toDataURL('image/jpeg', 0.92));
+            };
+            img.onerror = function () { guardar(original); };
+            img.src = original;
           };
           rd.readAsDataURL(f);
         });
@@ -6551,6 +6576,13 @@ window.Flynn = (() => {
           if (guardo && !mostrado && !abierto('qrModal') && !abierto('matOverlay')) { mostrado = true; mostrar(); }
         }, 1000);
       })();
+
+      // ── Sin internet (11-dic-2026): service worker SOLO para programa.html ──
+      // Guarda la página y las fuentes; no pide permiso. Ver presentacion-sw.js.
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && /\/programa\.html$/.test(location.pathname)) {
+        navigator.serviceWorker.register('sw-programa.js', { scope: './programa.html' }).catch(function () {});
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+      }
     })();
   </script>
 
