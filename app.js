@@ -3594,6 +3594,32 @@ var Dashboard = (function () {
       var cuando = s.ahora
         ? '<span class="sala-cuando ahora"><span class="latido"></span>Ahora</span>'
         : (s.hoyHora ? '<span class="sala-cuando">Hoy ' + UI.esc(s.hoyHora) + '</span>' : '');
+      var hoyCambioHtml = '';
+      if (s.hoyCambio && s.hoyCambio.tipo) {
+        var hc = s.hoyCambio;
+        var hcTipo = String(hc.tipo);
+        var hcTxt = '';
+        if (hcTipo === 'cancelada') {
+          hcTxt = 'Cancelada hoy' + (Array.isArray(hc.extras) && hc.extras.length
+            ? ' · Extra a las ' + hc.extras.join(', ') : '');
+        } else if (hcTipo === 'movida') {
+          hcTxt = 'Hoy a las ' + (hc.hora || '') + (Array.isArray(hc.extras) && hc.extras.length
+            ? ' · Extra a las ' + hc.extras.join(', ') : '');
+        } else if (hcTipo === 'extra') {
+          hcTxt = (Array.isArray(hc.extras) && hc.extras.length > 1)
+            ? 'Hoy hay extras a las ' + hc.extras.join(' y ')
+            : 'Hoy hay una extra a las ' + (hc.hora || (hc.extras && hc.extras[0]) || '');
+        }
+        if (hcTxt) {
+          var hcIco = hcTipo === 'cancelada'
+            ? '<span class="material-symbols-rounded">event_busy</span>'
+            : (hcTipo === 'movida'
+                ? '<span class="material-symbols-rounded">schedule</span>'
+                : '<span class="material-symbols-rounded">add_circle</span>');
+          hoyCambioHtml = '<div class="sala-hoy-cambio" data-hoy-cambio="' + UI.esc(hcTipo) + '">' +
+            hcIco + '<span>' + UI.esc(hcTxt) + '</span></div>';
+        }
+      }
       return sep +
         '<button class="sala-card' + (s.ahora ? ' es-ahora' : '') + '" data-sala="' + UI.esc(s.id) + '"' +
           ' data-meet="' + UI.esc(s.meetUrl || '') + '"' +
@@ -3617,6 +3643,7 @@ var Dashboard = (function () {
             '<h3>' + UI.esc(s.nombre) + '</h3>' +
             (s.horario ? '<div class="sala-horario">' +
               '<span class="material-symbols-rounded">schedule</span>' + UI.esc(s.horario) + '</div>' : '') +
+            hoyCambioHtml +
             '<div class="manager">' +
               '<span class="material-symbols-rounded">manage_accounts</span>' +
               UI.esc(s.manager) +
@@ -3796,14 +3823,14 @@ var Equipo = (function () {
    */
   function situ(p) { return p.situacion || (p.estado === 'PRESENTE' ? 'PRESENTE' : 'AUSENTE'); }
   function medido(p) { return p.medido || (p.automatico === 'VALIDADO' ? 'PRESENTE' : 'AUSENTE'); }
-  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente; con licencia o feriado no. */
-  function pendiente(p) { var s = situ(p); return s !== 'LICENCIA' && s !== 'FERIADO' && (!p.revisado || !!p.entroDespues); }
+  /** Lo que el jefe todavía tiene que mirar. «Entró después» vuelve a ser pendiente; con licencia, feriado o sin reunión no. */
+  function pendiente(p) { var s = situ(p); return s !== 'LICENCIA' && s !== 'FERIADO' && s !== 'SIN_REUNION' && (!p.revisado || !!p.entroDespues); }
   /** Lo que confirma «Confirmar los N presentes»: presente A TIEMPO según el portal y sin revisar. */
   function confirmable(p) { return !p.revisado && medido(p) === 'PRESENTE' && situ(p) === 'PRESENTE'; }
 
-  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes → licencias y feriados. */
+  /* Orden por lo que hay que decidir (decisión del dueño): ausentes → tarde → presentes → licencias, feriados y sin reunión. */
   // ENTRANDO: está en la sala y todavía no completó su minuto. Se mira, pero no apura.
-  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3, LICENCIA: 4, FERIADO: 4 };
+  var PESO = { SIN_ENTRAR: 1, AUSENTE: 1, TARDE: 2, ENTRANDO: 2.5, PRESENTE: 3, LICENCIA: 4, FERIADO: 4, SIN_REUNION: 4 };
   function peso(p) { return p.entroDespues ? 0 : (PESO[situ(p)] || 1); }
   function orden(a, b) {
     if (peso(a) !== peso(b)) return peso(a) - peso(b);
@@ -3876,10 +3903,17 @@ var Equipo = (function () {
       else if (p.revisado) partes.push('<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>');
       return partes.join(' · ');
     }
+    if (s === 'SIN_REUNION') {
+      partes.push('Sin reunión');
+      if (p.guardando) partes.push('<span class="eq-guardando">guardando…</span>');
+      else if (p.revisado) partes.push('<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>');
+      return partes.join(' · ');
+    }
     if (s === 'ENTRANDO') partes.push('En la sala desde las <span class="eq-hora">' + UI.hora(p.ingreso) + '</span> · se está registrando');
     else if (p.ingreso) partes.push('<span class="eq-hora">Ingreso ' + UI.hora(p.ingreso) + '</span>');
     else if (s === 'SIN_ENTRAR') partes.push('Todavía no entró a la sala');
     else partes.push('<span class="' + (s === 'AUSENTE' ? 'eq-rojo' : '') + '">El portal no lo registró</span>');
+    if (p.horaIngreso) partes.push('<span class="eq-hora-dia" data-hora-dia>Reunión de ese día: ' + UI.esc(p.horaIngreso) + '</span>');
     if (p.salas && p.salas.length) partes.push('En ' + UI.esc(p.salas.join(' · ')));
     // Quién la revisó: gana la última corrección, y sin esto dos jefes se pisan sin enterarse.
     if (p.guardando) partes.push('<span class="eq-guardando">guardando…</span>');
@@ -3905,12 +3939,13 @@ var Equipo = (function () {
      * jefe no sabría qué le dejaron anotado a esa persona.
      */
     if (s === 'PRESENTE' && !p.entroDespues && !p.observacion && !c.abierto[p.email] && !modo) {
-      return '<div class="eq-fila eq-compacta" data-email="' + e + '">' +
+      return '<div class="eq-fila eq-compacta eq-s-presente" data-email="' + e + '">' +
         '<button type="button" class="eq-compacta-btn" data-expandir="' + e + '" title="Tocar para cambiar o anotar">' +
           UI.avatar(p.foto, p.nombre, 'avatar-mini') +
           '<span class="eq-nom">' + UI.esc(p.nombre) + '</span>' +
           '<span class="eq-dim">· ' + UI.esc(p.cargo) + '</span>' +
           (p.ingreso ? '<span class="eq-dim">· Ingreso ' + UI.hora(p.ingreso) + '</span>' : '') +
+          (p.horaIngreso ? '<span class="eq-dim eq-hora-dia" data-hora-dia>· Reunión de ese día: ' + UI.esc(p.horaIngreso) + '</span>' : '') +
           '<span class="eq-der">' +
             (p.guardando ? '<span class="eq-guardando">guardando…</span>' : p.revisado
               ? '<span class="eq-rev">Revisado por ' + UI.esc(p.por) + (p.cuando ? ' · ' + UI.hora(p.cuando) : '') + '</span>'
@@ -3934,11 +3969,13 @@ var Equipo = (function () {
           ? '<div class="eq-botones"><span class="chip chip-azul" data-lic-chip>Licencia</span></div>'
           : (s === 'FERIADO'
               ? '<div class="eq-botones"><span class="chip chip-azul" data-cal-chip>Feriado</span></div>'
-              : (edita
-                  ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
-                      (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
-                  : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
-                      ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>'))) +
+              : (s === 'SIN_REUNION'
+                  ? '<div class="eq-botones"><span class="chip chip-azul" data-reu-chip>Sin reunión</span></div>'
+                  : (edita
+                      ? '<div class="eq-botones">' + btnEstado(p, 'PRESENTE', s, m) + btnEstado(p, 'TARDE', s, m) + btnEstado(p, 'AUSENTE', s, m) +
+                          (s === 'SIN_ENTRAR' ? '<span class="eq-sinentrar">Sin entrar</span>' : '') + '</div>'
+                      : '<div class="eq-botones"><span class="chip ' + (s === 'PRESENTE' ? 'chip-verde' : s === 'TARDE' ? 'chip-ambar' : s === 'AUSENTE' ? 'chip-rojo' : '') + '">' +
+                          ({ PRESENTE: 'Presente', TARDE: 'Tarde', AUSENTE: 'Ausente', SIN_ENTRAR: 'Sin entrar', ENTRANDO: 'Entrando' }[s] || s) + '</span></div>')))) +
       '</div>';
 
     // 🔴 La franja roja de «entró después» (decisión 23). No se corrige sola: el jefe decide.
@@ -3979,9 +4016,9 @@ var Equipo = (function () {
     } else if (p.observacion) {
       html += '<div class="eq-obs"><span class="material-symbols-rounded">edit_note</span><span>' +
         '<strong>Observación:</strong> «' + UI.esc(p.observacion) + '» <span class="eq-lave">· La ve la persona</span></span>' +
-        (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
+        (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO' && s !== 'SIN_REUNION' ? '<button type="button" class="eq-link" data-observar="' + e + '">editar</button>' : '') +
       '</div>';
-    } else if (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO') {
+    } else if (edita && s !== 'SIN_ENTRAR' && s !== 'LICENCIA' && s !== 'FERIADO' && s !== 'SIN_REUNION') {
       html += '<button type="button" class="eq-link eq-mas" data-observar="' + e + '">+ Observación</button>';
     }
     return html + '</div>';
@@ -4388,6 +4425,7 @@ var Equipo = (function () {
       chip(ausentes, 'ausente', 'ausentes', 'chip-rojo') +
       chip(cuenta('LICENCIA'), 'con licencia', 'con licencia', 'chip-azul') +
       chip(cuenta('FERIADO'), 'en feriado', 'en feriado', 'chip-azul') +
+      chip(cuenta('SIN_REUNION'), 'sin reunión', 'sin reunión', 'chip-azul') +
       '<span class="chip">' + pend + ' sin revisar</span>';
     UI.id('equipoAviso').innerHTML =
       (r.licenciasIlegibles
@@ -6463,6 +6501,7 @@ var Calendario = (function () {
     req: 0,
     datos: null,
     guardando: false,
+    guardandoReu: false,
     confirmarAnular: null,
     anulando: {},
     decidiendo: {},
@@ -6638,7 +6677,7 @@ var Calendario = (function () {
     if (!wrap || !C.datos) return;
     var hoy = C.datos.hoy || '';
     var lista = (C.datos.excepciones || []).filter(function (x) {
-      return x.estado === 'confirmada' && (!hoy || x.fecha >= hoy);
+      return x.tipo === 'FERIADO' && x.estado === 'confirmada' && (!hoy || x.fecha >= hoy);
     });
     var html = '<h4 class="cal-sec-tit">Feriados confirmados</h4>';
     if (!lista.length) {
@@ -6743,6 +6782,238 @@ var Calendario = (function () {
       '</div>';
   }
 
+  /* ── Cambios de reuniones de un día (dic 2026) ──────────────────────── */
+
+  function reunionPorId(id) {
+    var reus = (C.datos && C.datos.reuniones) || [];
+    var bus = String(id || '').toLowerCase();
+    for (var i = 0; i < reus.length; i++) {
+      if (String(reus[i].id || '').toLowerCase() === bus) return reus[i];
+    }
+    return null;
+  }
+
+  function nombreReunion(x) {
+    var r = reunionPorId(x && x.reunion);
+    return (r && r.nombre) || (x && (x.reunion || x.nombre)) || '';
+  }
+
+  function ponerErrorReuForm(msg) {
+    var form = UI.id('calReuForm');
+    if (!form) return;
+    var el = form.querySelector('[data-cal-reu-error]');
+    if (!el) return;
+    el.textContent = msg || '';
+    UI.mostrar(el, !!msg);
+  }
+
+  function ajustarCamposReuTipo() {
+    var tipo = UI.id('calReuTipo') ? UI.id('calReuTipo').value : 'cancelada';
+    var conHora = tipo === 'movida' || tipo === 'extra';
+    UI.mostrar(UI.id('calReuHoraCampo'), conHora);
+    UI.mostrar(UI.id('calReuDurCampo'), conHora);
+    var lbl = UI.$('#calReuHoraCampo label');
+    if (lbl) lbl.textContent = tipo === 'extra' ? 'Hora de la extra' : 'Hora nueva';
+    var dur = UI.id('calReuDuracion');
+    if (conHora && dur && !String(dur.value || '').trim()) aplicarDuracionReunion();
+  }
+
+  function aplicarDuracionReunion() {
+    var sel = UI.id('calReuReunion');
+    var dur = UI.id('calReuDuracion');
+    if (!sel || !dur) return;
+    var r = reunionPorId(sel.value);
+    dur.value = (r && r.duracion !== undefined && r.duracion !== null && r.duracion !== '')
+      ? String(r.duracion) : '';
+  }
+
+  function poblarReunionesForm() {
+    var sel = UI.id('calReuReunion');
+    if (!sel || !C.datos) return;
+    var form = UI.id('calReuForm');
+    var formAbierto = form && !form.classList.contains('oculto');
+    var previo = sel.value;
+    var reus = Array.isArray(C.datos.reuniones) ? C.datos.reuniones : [];
+    sel.innerHTML = reus.map(function (r) {
+      var etq = (r.nombre || r.id) + (r.hora ? ' (' + r.hora + ')' : '');
+      return '<option value="' + UI.esc(r.id) + '">' + UI.esc(etq) + '</option>';
+    }).join('');
+    if (formAbierto && reus.some(function (r) { return r.id === previo; })) {
+      sel.value = previo;
+    } else if (reus.length) {
+      sel.value = reus[0].id;
+      aplicarDuracionReunion();
+    }
+  }
+
+  function pintarCambiosReunion() {
+    var avisoWrap = UI.id('calReuAvisoWrap');
+    var listaWrap = UI.id('calReuListaWrap');
+    var btnAbrir = UI.$('#calCaja [data-cal-reu-abrir]');
+    if (!avisoWrap || !listaWrap || !C.datos) return;
+
+    var ilegibles = !!C.datos.reunionesIlegibles;
+    var reus = Array.isArray(C.datos.reuniones) ? C.datos.reuniones : [];
+
+    if (ilegibles) {
+      avisoWrap.innerHTML =
+        '<div class="aviso aviso-error" data-cal-reu-ilegibles role="alert">' +
+          '<span class="material-symbols-rounded">warning</span>' +
+          '<span>No se pudieron leer las reuniones. Intente recargar en unos segundos.</span>' +
+        '</div>';
+      UI.mostrar(btnAbrir, false);
+      cerrarReuForm(true);
+      var selI = UI.id('calReuReunion');
+      if (selI) selI.innerHTML = '';
+    } else if (!reus.length) {
+      avisoWrap.innerHTML =
+        '<p class="cal-vacio" data-cal-reu-vacio>No hay reuniones que usted pueda cambiar.</p>';
+      UI.mostrar(btnAbrir, false);
+      cerrarReuForm(true);
+      var selV = UI.id('calReuReunion');
+      if (selV) selV.innerHTML = '';
+    } else {
+      avisoWrap.innerHTML = '';
+      UI.mostrar(btnAbrir, true);
+      poblarReunionesForm();
+    }
+
+    var hoy = C.datos.hoy || '';
+    var lista = (C.datos.excepciones || []).filter(function (x) {
+      return String(x.tipo || '').indexOf('REUNION_') === 0 &&
+        x.estado === 'confirmada' && (!hoy || x.fecha >= hoy);
+    });
+    if (!lista.length) {
+      listaWrap.innerHTML = (!ilegibles && reus.length)
+        ? '<p class="cal-vacio">No hay cambios programados de hoy en adelante.</p>'
+        : '';
+      return;
+    }
+    listaWrap.innerHTML = '<div class="cal-lista">' + lista.map(function (x) {
+      var idEsc = UI.esc(x.id);
+      var chipCls = x.tipo === 'REUNION_CANCELADA'
+        ? 'chip-rojo'
+        : (x.tipo === 'REUNION_MOVIDA' ? 'chip-ambar' : 'chip-azul');
+      var desc = x.tipo === 'REUNION_CANCELADA'
+        ? 'Cancelada'
+        : (x.tipo === 'REUNION_MOVIDA'
+            ? 'Movida a las ' + (x.hora || '')
+            : 'Extra a las ' + (x.hora || ''));
+      var durMeta = (x.tipo !== 'REUNION_CANCELADA' && x.duracion)
+        ? '<span>' + UI.esc(String(x.duracion)) + ' min</span>'
+        : '';
+      var acc = '';
+      if (x.anulable) {
+        if (C.confirmarAnular === x.id) {
+          var dis = C.anulando[x.id] ? ' disabled' : '';
+          acc = '<span class="cal-confirmar-anular">' +
+            '<span class="cal-conf-txt">¿Anular?</span>' +
+            '<button type="button" class="btn btn-peligro lic-btn-sm" data-cal-anular-si="' + idEsc + '"' + dis + '>Sí, anular</button>' +
+            '<button type="button" class="btn lic-btn-sm" data-cal-anular-no="' + idEsc + '"' + dis + '>Cancelar</button>' +
+          '</span>';
+        } else {
+          acc = '<button type="button" class="btn btn-peligro lic-btn-sm" data-cal-anular="' + idEsc + '">' +
+            '<span class="material-symbols-rounded">delete</span> Anular</button>';
+        }
+      }
+      return '<div class="cal-fila" data-cal-reu-fila="' + idEsc + '">' +
+        '<div class="cal-fila-info">' +
+          '<div class="cal-fila-cab">' +
+            '<span class="cal-fecha-tag">' + UI.esc(fechaLegible(x.fecha)) + '</span>' +
+            '<span class="cal-fila-nom">' + UI.esc(nombreReunion(x)) + '</span>' +
+          '</div>' +
+          '<div class="cal-fila-meta">' +
+            '<span class="chip ' + chipCls + '">' + UI.esc(desc) + '</span>' +
+            durMeta +
+          '</div>' +
+        '</div>' +
+        (acc ? '<div class="cal-fila-acc">' + acc + '</div>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function abrirReuForm() {
+    var form = UI.id('calReuForm');
+    if (!form || !C.datos || C.datos.reunionesIlegibles) return;
+    if (!Array.isArray(C.datos.reuniones) || !C.datos.reuniones.length) return;
+    var estabaOculto = form.classList.contains('oculto');
+    poblarReunionesForm();
+    if (estabaOculto) {
+      if (UI.id('calReuFecha')) UI.id('calReuFecha').value = '';
+      if (UI.id('calReuTipo')) UI.id('calReuTipo').value = 'cancelada';
+      if (UI.id('calReuHora')) UI.id('calReuHora').value = '';
+      aplicarDuracionReunion();
+      ajustarCamposReuTipo();
+      ponerErrorReuForm('');
+    }
+    UI.mostrar(form, true);
+    var sel = UI.id('calReuReunion');
+    if (sel) sel.focus();
+  }
+
+  function cerrarReuForm(vaciar) {
+    var form = UI.id('calReuForm');
+    if (!form) return;
+    ponerErrorReuForm('');
+    if (vaciar) {
+      if (UI.id('calReuFecha')) UI.id('calReuFecha').value = '';
+      if (UI.id('calReuTipo')) UI.id('calReuTipo').value = 'cancelada';
+      if (UI.id('calReuHora')) UI.id('calReuHora').value = '';
+      if (UI.id('calReuDuracion')) UI.id('calReuDuracion').value = '';
+      ajustarCamposReuTipo();
+    }
+    UI.mostrar(form, false);
+  }
+
+  function guardarCambioReunion(ev) {
+    if (ev) ev.preventDefault();
+    if (C.guardandoReu || !Sesion.token) return;
+    var form = UI.id('calReuForm');
+    var btn = form && form.querySelector('button[data-cal-reu-guardar]');
+    var reunion = UI.id('calReuReunion') ? UI.id('calReuReunion').value : '';
+    var fecha = UI.id('calReuFecha') ? UI.id('calReuFecha').value : '';
+    var tipo = UI.id('calReuTipo') ? UI.id('calReuTipo').value : '';
+    ponerErrorReuForm('');
+
+    var payload = {
+      accion: 'calendarioReunion',
+      token: Sesion.token,
+      reunion: reunion,
+      fecha: fecha,
+      tipo: tipo
+    };
+    if (tipo === 'movida' || tipo === 'extra') {
+      payload.hora = UI.id('calReuHora') ? UI.id('calReuHora').value : '';
+      var durTxt = UI.id('calReuDuracion') ? String(UI.id('calReuDuracion').value || '').trim() : '';
+      if (durTxt !== '') payload.duracion = Number(durTxt);
+    }
+
+    C.guardandoReu = true;
+    if (btn) btn.disabled = true;
+    var tok = Sesion.token;
+    var gen = C.gen;
+    API.post(payload).then(function (r) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      if (!r || !r.ok) {
+        ponerErrorReuForm((r && r.message) || 'No se pudo guardar el cambio.');
+        return;
+      }
+      UI.toast('Cambio guardado.', 'ok');
+      if (r.publicado === false) {
+        UI.toast('El cambio se guardó, pero no se pudo actualizar la hoja compartida.', 'error', 9000);
+      }
+      cerrarReuForm(true);
+      cargar(true);
+    }).catch(function (e) {
+      if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
+      ponerErrorReuForm((e && e.message) || 'Error de conexión');
+    }).then(function () {
+      if (C.gen !== gen) return;
+      C.guardandoReu = false;
+      if (btn && btn.isConnected) btn.disabled = false;
+    });
+  }
+
   function mostrarFalloCarga(msg) {
     var caja = UI.id('calCaja');
     C.datos = null;
@@ -6750,9 +7021,13 @@ var Calendario = (function () {
     ponerErrorCarga(msg);
     UI.mostrar(UI.id('calEstadoCarga'), false);
     UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+    UI.mostrar(UI.$('#calCaja [data-cal-reu-abrir]'), false);
     cerrarForm(true);
+    cerrarReuForm(true);
+    var selReu = UI.id('calReuReunion');
+    if (selReu) selReu.innerHTML = '';
     UI.mostrar(UI.id('calContenido'), false);
-    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap'].forEach(function (id) {
+    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap', 'calReuAvisoWrap', 'calReuListaWrap'].forEach(function (id) {
       var el = UI.id(id);
       if (el) el.innerHTML = '';
     });
@@ -6779,6 +7054,7 @@ var Calendario = (function () {
     pintarLista();
     pintarPropuestas();
     pintarDeptos();
+    pintarCambiosReunion();
     if (caja) caja.setAttribute('data-listo', '1');
   }
 
@@ -6789,6 +7065,7 @@ var Calendario = (function () {
       if (caja) caja.removeAttribute('data-listo');
       ponerErrorCarga('');
       UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+      UI.mostrar(UI.$('#calCaja [data-cal-reu-abrir]'), false);
       UI.mostrar(UI.id('calContenido'), false);
       var est = UI.id('calEstadoCarga');
       if (est) {
@@ -6936,7 +7213,9 @@ var Calendario = (function () {
   function anularFeriado(id, btn) {
     if (!id || C.anulando[id] || !Sesion.token) return;
     C.anulando[id] = true;
-    var fila = btn && btn.closest ? btn.closest('[data-cal-fila]') : null;
+    var filaReu = btn && btn.closest ? btn.closest('[data-cal-reu-fila]') : null;
+    var fila = filaReu || (btn && btn.closest ? btn.closest('[data-cal-fila]') : null);
+    var esReu = !!filaReu;
     if (fila) {
       Array.prototype.forEach.call(fila.querySelectorAll('button'), function (b) { b.disabled = true; });
     } else if (btn) {
@@ -6948,13 +7227,15 @@ var Calendario = (function () {
       .then(function (r) {
         if (!Sesion.mismaPersona(tok) || C.gen !== gen) return;
         if (!r || !r.ok) {
-          UI.toast((r && r.message) || 'No se pudo anular el feriado.', 'error');
+          UI.toast((r && r.message) || (esReu ? 'No se pudo anular el cambio.' : 'No se pudo anular el feriado.'), 'error');
           return;
         }
         C.confirmarAnular = null;
-        UI.toast('Feriado anulado.', 'ok');
+        UI.toast(esReu ? 'Cambio anulado.' : 'Feriado anulado.', 'ok');
         if (r.publicado === false) {
-          UI.toast('El feriado se anuló, pero no se pudo actualizar la hoja compartida.', 'error', 9000);
+          UI.toast(esReu
+            ? 'El cambio se anuló, pero no se pudo actualizar la hoja compartida.'
+            : 'El feriado se anuló, pero no se pudo actualizar la hoja compartida.', 'error', 9000);
         }
         cargar(true);
       })
@@ -7014,6 +7295,7 @@ var Calendario = (function () {
 
   function activar() {
     cerrarForm(true);
+    cerrarReuForm(true);
     C.confirmarAnular = null;
     var citasWrap = UI.id('calCitasWrap');
     if (citasWrap) citasWrap.innerHTML = '';
@@ -7037,27 +7319,42 @@ var Calendario = (function () {
     var form = UI.id('calForm');
     if (form) form.addEventListener('submit', guardarFeriado);
 
+    var btnReuAbrir = UI.$('#calCaja [data-cal-reu-abrir]');
+    if (btnReuAbrir) btnReuAbrir.addEventListener('click', abrirReuForm);
+    var btnReuCancelar = UI.id('btnCalReuCancelar');
+    if (btnReuCancelar) btnReuCancelar.addEventListener('click', function () { cerrarReuForm(false); });
+    var formReu = UI.id('calReuForm');
+    if (formReu) formReu.addEventListener('submit', guardarCambioReunion);
+    var selReu = UI.id('calReuReunion');
+    if (selReu) selReu.addEventListener('change', aplicarDuracionReunion);
+    var selReuTipo = UI.id('calReuTipo');
+    if (selReuTipo) selReuTipo.addEventListener('change', ajustarCamposReuTipo);
+
+    var alClicAnular = function (ev) {
+      var b = ev.target.closest && ev.target.closest('button');
+      if (!b) return;
+      var id;
+      if ((id = b.getAttribute('data-cal-anular'))) {
+        C.confirmarAnular = id;
+        pintarLista();
+        pintarCambiosReunion();
+        return;
+      }
+      if (b.getAttribute('data-cal-anular-no')) {
+        C.confirmarAnular = null;
+        pintarLista();
+        pintarCambiosReunion();
+        return;
+      }
+      if ((id = b.getAttribute('data-cal-anular-si'))) {
+        anularFeriado(id, b);
+      }
+    };
+
     var listaWrap = UI.id('calListaWrap');
-    if (listaWrap) {
-      listaWrap.addEventListener('click', function (ev) {
-        var b = ev.target.closest && ev.target.closest('button');
-        if (!b) return;
-        var id;
-        if ((id = b.getAttribute('data-cal-anular'))) {
-          C.confirmarAnular = id;
-          pintarLista();
-          return;
-        }
-        if (b.getAttribute('data-cal-anular-no')) {
-          C.confirmarAnular = null;
-          pintarLista();
-          return;
-        }
-        if ((id = b.getAttribute('data-cal-anular-si'))) {
-          anularFeriado(id, b);
-        }
-      });
-    }
+    if (listaWrap) listaWrap.addEventListener('click', alClicAnular);
+    var reuListaWrap = UI.id('calReuListaWrap');
+    if (reuListaWrap) reuListaWrap.addEventListener('click', alClicAnular);
 
     var propsWrap = UI.id('calPropsWrap');
     if (propsWrap) {
@@ -7088,6 +7385,7 @@ var Calendario = (function () {
     C.req++;
     C.datos = null;
     C.guardando = false;
+    C.guardandoReu = false;
     C.confirmarAnular = null;
     C.anulando = {};
     C.decidiendo = {};
@@ -7097,6 +7395,7 @@ var Calendario = (function () {
     var caja = UI.id('calCaja');
     if (caja) caja.removeAttribute('data-listo');
     UI.mostrar(UI.$('#calCaja [data-cal-nuevo-abrir]'), false);
+    UI.mostrar(UI.$('#calCaja [data-cal-reu-abrir]'), false);
     ponerErrorCarga('');
     var est = UI.id('calEstadoCarga');
     if (est) {
@@ -7106,12 +7405,17 @@ var Calendario = (function () {
     var citasWrap = UI.id('calCitasWrap');
     if (citasWrap) citasWrap.innerHTML = '';
     cerrarForm(true);
+    cerrarReuForm(true);
     var selFil = UI.id('calFilial');
     if (selFil) selFil.innerHTML = '';
+    var selReu = UI.id('calReuReunion');
+    if (selReu) selReu.innerHTML = '';
     var btnG = UI.$('#calForm button[data-cal-guardar]');
     if (btnG) btnG.disabled = false;
+    var btnGR = UI.$('#calReuForm button[data-cal-reu-guardar]');
+    if (btnGR) btnGR.disabled = false;
     UI.mostrar(UI.id('calContenido'), false);
-    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap'].forEach(function (id) {
+    ['calListaWrap', 'calPropsWrap', 'calDeptosWrap', 'calReuAvisoWrap', 'calReuListaWrap'].forEach(function (id) {
       var el = UI.id(id);
       if (el) el.innerHTML = '';
     });
