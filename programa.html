@@ -4022,6 +4022,12 @@
     body[data-device="mobile"] .marca-amigos { width: min(300px, 90%); margin: 12px auto 0; }
     body[data-device="mobile"] #btnTema .btn-lbl-long,
     body[data-device="mobile"] #btnSonido .btn-lbl-long { display: none; }
+    /* Meet manda la forma de la ventana del asesor: en la computadora la «Vista celular» achica todo
+       lo que ve el papá. El botón queda solo en pantallas chicas (ahí la vista ya se elige sola). */
+    @media (min-width: 601px) { #btnDeviceView { display: none !important; } }
+    .lead-pre-meet { margin: 6px 2px 0; font-size: 11.5px; font-weight: 700; color: #475569; }
+    .lead-pre-zoom { margin: 6px 0 0; padding: 6px 9px; border-radius: 9px; background: #fff3cd; color: #7a4b00; font-size: 12px; font-weight: 800; }
+    .lead-pre-zoom[hidden] { display: none; }
   </style>
 </head>
 
@@ -4095,6 +4101,8 @@
               <input type="text" id="homeLeadParent" maxlength="48" placeholder="Nombre del papá / mamá (opcional)" autocomplete="off">
             </div>
             <div class="lead-pre-hint" id="homeLeadHint"></div>
+            <div class="lead-pre-zoom" id="homeZoomHint" hidden></div>
+            <div class="lead-pre-meet">📱 Al compartir, pida: «Si lo ve en el celular, gírelo y toque el botón de las cuatro esquinas (pantalla completa)».</div>
           </div>
           <h2>👦👧 ¿A quién saludamos hoy?</h2>
           <div class="count-toggle" role="group" aria-label="Cantidad de niños">
@@ -5455,6 +5463,23 @@ window.Flynn = (() => {
         if (!manualDevice) syncDeviceMode();
       });
       syncDeviceMode();
+
+      // Meet: en una ventana muy ancha la letra le llega chica a quien mira desde el celular.
+      // Con Ctrl y + la ventana «se achica» en píxeles de la página y el aviso se apaga solo.
+      // Chrome recuerda el zoom para esta página: se hace una sola vez.
+      var zoomHint = document.getElementById('homeZoomHint');
+      var ZOOM_ANCHO_MAX = 1450;
+      function syncZoomHint() {
+        if (!zoomHint) return;
+        var mostrar = window.innerWidth > ZOOM_ANCHO_MAX && document.body.getAttribute('data-device') !== 'mobile';
+        zoomHint.hidden = !mostrar;
+        if (mostrar) {
+          var mac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+          zoomHint.textContent = '🔎 Pantalla grande: apriete ' + (mac ? '⌘' : 'Ctrl') + ' y + hasta que este aviso desaparezca. Así se lee mejor en un celular.';
+        }
+      }
+      window.addEventListener('resize', syncZoomHint);
+      syncZoomHint();
 
       // Personalizar nombre(s) y género (niño/niña) — sincronizado entre Slide 1 y Modal superior
       var modal = document.getElementById('nameModal');
