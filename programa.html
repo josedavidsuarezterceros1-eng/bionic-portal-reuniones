@@ -3928,6 +3928,7 @@
     .crono-card { position: fixed; z-index: 95; right: 18px; bottom: 18px; width: min(360px, calc(100vw - 36px)); background: #fff; border: 2px solid var(--line); border-radius: 18px; box-shadow: 0 18px 48px rgba(1,124,194,.25); padding: 16px 18px; font-size: 14px; color: var(--ink); display: none; }
     .crono-card.open { display: block; animation: popIn .3s ease; }
     .crono-card h4 { margin: 0 0 4px; font-family: var(--display); font-size: 16px; }
+    .crono-card .crono-piloto { margin: 6px 0 4px; padding: 6px 8px; border-radius: 8px; background: #fff3cd; color: #7a4b00; font-size: 12px; font-weight: 700; }
     .crono-card .crono-total { font-family: var(--display); font-size: 28px; font-weight: 800; color: var(--sky-brand); margin: 2px 0 8px; }
     .crono-card ul { list-style: none; margin: 0 0 10px; padding: 0; }
     .crono-card li b { white-space: nowrap; }
@@ -4668,14 +4669,13 @@
   </div>
 
   <!-- Ensayo de Formulario de Matrícula (mismos campos que Matricula.html, 100 % local sin tocar GAS/producción) -->
-  <div class="mat-overlay" id="matOverlay" role="dialog" aria-modal="true" aria-label="Formulario de matrícula de ensayo">
+  <div class="mat-overlay" id="matOverlay" role="dialog" aria-modal="true" aria-label="Formulario de matrícula">
     <div class="mat-sheet">
       <div class="mat-head">
         <div class="mat-head-title">
           <h3>🎓 Registro de Matrícula</h3>
           <span class="mat-head-sub" id="matPlanSub">Plan seleccionado · —</span>
         </div>
-        <span class="mat-env-pill">Práctica · no se guarda en el CRM</span>
       </div>
 
       <form class="mat-body" id="matForm" novalidate>
@@ -4695,7 +4695,7 @@
             </div>
           </div>
           <div class="mat-grid-2" style="margin-bottom:8px">
-            <div class="mat-field"><label>Celular (Lead) <span class="req">*</span></label><input id="mTCelular" type="tel" placeholder="71234567"></div>
+            <div class="mat-field"><label>Celular <span class="req">*</span></label><input id="mTCelular" type="tel" placeholder="71234567"></div>
             <div class="mat-field"><label>Ingreso mensual</label><input id="mTIngreso" type="text" placeholder="Ej: 5000 Bs"></div>
           </div>
           <div class="mat-field" style="margin-bottom:8px"><label>Dirección domicilio <span class="req">*</span></label><input id="mTDireccion" type="text" placeholder="Av. / Calle, número, zona…"></div>
@@ -4757,7 +4757,7 @@
 
         <!-- 4. Referencias personales -->
         <div class="mat-sec">
-          <div class="mat-sec-hdr"><span class="mat-sec-num">4</span>Referencias personales</div>
+          <div class="mat-sec-hdr"><span class="mat-sec-num" id="matRefNum">3</span>Referencias personales</div>
           <div class="mat-grid-3" style="margin-bottom:6px">
             <div class="mat-field"><label>Referencia 1</label><input id="mR1Nom" type="text" placeholder="Nombre completo"></div>
             <div class="mat-field"><label>Teléfono</label><input id="mR1Tel" type="tel" placeholder="7xxxxxxx"></div>
@@ -4852,7 +4852,7 @@
         <button type="button" class="qr-btn" id="btnExecBackQr">📱 Ver QR actualizado</button>
         <div class="mat-foot-btns">
           <button type="button" class="qr-btn neutral" id="btnExecClose">Cerrar</button>
-          <button type="button" class="mat-submit-btn" id="btnExecConfirm">✓ Confirmar cierre (Ensayo)</button>
+          <button type="button" class="mat-submit-btn" id="btnExecConfirm">✓ Confirmar cierre</button>
         </div>
       </div>
     </div>
@@ -6141,6 +6141,8 @@ window.Flynn = (() => {
         if (uApe && !uApe.value && tApe && tApe.value) uApe.value = tApe.value;
         var hasSecond = (window.__BM.studentCount || 1) >= 2;
         if (sec2) sec2.hidden = !hasSecond;
+        var refNum = document.getElementById("matRefNum");
+        if (refNum) refNum.textContent = hasSecond ? "4" : "3";
         if (hasSecond) {
           if (s2Nom && !s2Nom.value && kids[1] && kids[1].name) s2Nom.value = kids[1].name.trim();
           if (s2Ape && !s2Ape.value && tApe && tApe.value) s2Ape.value = tApe.value;
@@ -6365,12 +6367,11 @@ window.Flynn = (() => {
         btnExecConfirm.addEventListener('click', function () {
           var snap = syncExecZone();
           if (execDoneBox) {
-            execDoneBox.innerHTML = '✅ <strong>Cierre simulado (Ensayo local):</strong> ' + snap.res.code
+            execDoneBox.innerHTML = '✅ <strong>Cierre:</strong> ' + snap.res.code
               + ' · ' + snap.plan.label + ' (' + fmtBs(snap.plan.total) + ')'
               + ' · Recibido hoy: <strong>' + fmtBs(snap.monto) + '</strong>'
               + (snap.monto > 0 ? (' por ' + (execFormaPago ? execFormaPago.value : 'QR')) : '')
-              + ' · Pendiente: ' + fmtBs(snap.pend)
-              + '<br><span style="opacity:.82">Práctica: esto no se guarda. Registre el resultado en el CRM como siempre.</span>';
+              + ' · Pendiente: ' + fmtBs(snap.pend);
             execDoneBox.classList.add('show');
           }
         });
@@ -6625,7 +6626,7 @@ window.Flynn = (() => {
         function mostrar() {
           var lis = partes().map(function (p) { return '<li><span>' + p.nombre + '</span><b>' + fmt(p.t) + '</b></li>'; }).join('');
           card.innerHTML = '<h4>⏱ Su presentación duró</h4><div class="crono-total">' + fmt(totalSeg()) + '</div>'
-            + '<small>Sin contar el llenado de la matrícula.</small><ul>' + lis + '</ul>'
+            + '<small>Sin contar el llenado de la matrícula.</small><p class="crono-piloto">Piloto: la matrícula no se guarda aquí. Regístrela en el CRM como siempre.</p><ul>' + lis + '</ul>'
             + '<div class="crono-btns"><button type="button" data-crono="copiar">📋 Copiar</button><button type="button" data-crono="cerrar">Cerrar</button></div>';
           card.classList.add('open');
         }
