@@ -4450,7 +4450,7 @@
               <div>
                 <div class="inv-cmp-head">
                   <span class="inv-cmp-tag">Cursos tradicionales</span>
-                  <span class="inv-trad-x">✕ No necesita invertir esto</span>
+                  <span class="inv-trad-x">✕ No necesita pagar esto</span>
                 </div>
                 <ul class="inv-cmp-list" style="margin-top:10px">
                   <li><span class="bul">•</span>3 a 4 años hasta hablar inglés</li>
@@ -4459,7 +4459,7 @@
                 </ul>
               </div>
               <div class="inv-cmp-price-wrap">
-                <div class="inv-cmp-lbl">Inversión total aproximada</div>
+                <div class="inv-cmp-lbl">Total a pagar aproximado</div>
                 <div class="inv-cmp-num" id="invTradRange">25.000 Bs</div>
               </div>
             </div>
@@ -4493,7 +4493,7 @@
             <span class="p-vs" id="invAnchorPillVs">(vs. 25.000 Bs tradicional)</span>
           </div>
 
-          <div class="inv-tip">Cuanto antes paga, menos paga</div>
+          <div class="inv-tip">Invierta antes, invierta menos</div>
           <div class="inv-family-banner" id="invFamilyBanner">
             <span><svg class="bm-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2" fill="#22B573" fill-opacity="0.22" stroke="#168A54" stroke-width="1.9"/><path d="M3 7H21V10H3V7ZM12 7V20M12 7C10.5 4.2 7.5 4 7.5 5.8C7.5 7 9.8 7 12 7ZM12 7C13.5 4.2 16.5 4 16.5 5.8C16.5 7 14.2 7 12 7Z" stroke="#168A54" stroke-width="1.8" stroke-linejoin="round"/></svg> Beneficio familiar especial habilitado ·</span>
             <span id="invFamilyNames">Incluye a ambos hermanos</span>
@@ -6159,7 +6159,7 @@ window.Flynn = (() => {
             code: 'COD',
             cls: 'res-cod',
             title: '🤝 COD',
-            sub: 'Compromiso sin pago todavía · Saldo pendiente: ' + fmtBs(plan.total)
+            sub: 'Compromiso sin inversión todavía · Saldo pendiente: ' + fmtBs(plan.total)
           };
         }
         if (m < plan.insc) {
@@ -6196,7 +6196,7 @@ window.Flynn = (() => {
         var kvP = document.getElementById('execKvPend');
         if (kvT) kvT.textContent = fmtBs(plan.total);
         if (kvI) kvI.textContent = fmtBs(plan.insc);
-        if (kvC) kvC.textContent = plan.ncuotas ? (fmtBs(plan.cuota) + ' × ' + plan.ncuotas) : 'Pago único';
+        if (kvC) kvC.textContent = plan.ncuotas ? (fmtBs(plan.cuota) + ' × ' + plan.ncuotas) : 'Inversión única';
         if (kvP) kvP.textContent = fmtBs(pend);
 
         var res = computeAutoResultado(monto, plan);
