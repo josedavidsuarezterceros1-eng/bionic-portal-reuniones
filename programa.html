@@ -4027,6 +4027,10 @@
     @media (min-width: 601px) { #btnDeviceView { display: none !important; } }
     .lead-pre-zoom { margin: 6px 0 0; padding: 6px 9px; border-radius: 9px; background: #fff3cd; color: #7a4b00; font-size: 12px; font-weight: 800; }
     .lead-pre-zoom[hidden] { display: none; }
+    .lead-ventana-btn { margin-top: 6px; background: #0f6e42; }
+    .lead-ventana-hint.show.bloqueada { color: #b42318; }
+    /* El botón no tiene sentido en el teléfono ni dentro de la propia ventana para celular */
+    body[data-device="mobile"] .lead-ventana-btn, body[data-ventana-cel] .lead-ventana-btn { display: none; }
   </style>
 </head>
 
@@ -4101,6 +4105,8 @@
             </div>
             <div class="lead-pre-hint" id="homeLeadHint"></div>
             <div class="lead-pre-zoom" id="homeZoomHint" hidden></div>
+            <button type="button" class="lead-find-btn lead-ventana-btn" id="btnVentanaCel" title="Abre la presentación en una ventana alta y angosta: en un celular vertical se ve grande, sin franjas negras">📱 Ventana para celular</button>
+            <div class="lead-pre-hint lead-ventana-hint" id="ventanaCelHint"></div>
           </div>
           <h2>👦👧 ¿A quién saludamos hoy?</h2>
           <div class="count-toggle" role="group" aria-label="Cantidad de niños">
@@ -5478,6 +5484,29 @@ window.Flynn = (() => {
       }
       window.addEventListener('resize', syncZoomHint);
       syncZoomHint();
+
+      // Meet manda la forma de la ventana compartida: una ventana alta y angosta llena el celular vertical
+      // (y quien mira en computadora ve franjas a los costados). Una página no puede cambiar el tamaño de la
+      // ventana normal de Chrome, pero sí el de una ventana que abre ella misma.
+      var VENTANA_CEL = 'bmVentanaCelular';
+      if (window.name === VENTANA_CEL) document.body.setAttribute('data-ventana-cel', '1');
+      var btnVentanaCel = document.getElementById('btnVentanaCel');
+      var ventanaCelHint = document.getElementById('ventanaCelHint');
+      if (btnVentanaCel) btnVentanaCel.addEventListener('click', function () {
+        var alto = Math.max(560, Math.min(920, (screen.availHeight || 900) - 60));
+        var ancho = Math.min(560, Math.round(alto * 0.58));
+        var izq = Math.max(0, Math.round(((screen.availWidth || 1280) - ancho) / 2));
+        var w = window.open(location.href.split('#')[0], VENTANA_CEL,
+          'popup=yes,width=' + ancho + ',height=' + alto + ',left=' + izq + ',top=20');
+        if (ventanaCelHint) {
+          ventanaCelHint.textContent = w
+            ? '✓ Se abrió la ventana para celular. Cargue ahí el lead y el nombre, y en Meet comparta esa ventana.'
+            : 'Chrome bloqueó la ventana: permita las ventanas emergentes de esta página y vuelva a tocar.';
+          ventanaCelHint.classList.toggle('bloqueada', !w);
+          ventanaCelHint.classList.add('show');
+        }
+        if (w) w.focus();
+      });
 
       // Personalizar nombre(s) y género (niño/niña) — sincronizado entre Slide 1 y Modal superior
       var modal = document.getElementById('nameModal');
