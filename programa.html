@@ -7,6 +7,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="crm-api" content="https://script.google.com/macros/s/AKfycbxdr2e3OUAr21jRP5PYzsxBwFde1YxWxmZX-qRWTvm_y3Dik1ShkW-JxT-wf8QuUtc/exec">
   <meta name="robots" content="noindex, nofollow">
   <title>Bionic Mind — Presentación Interactiva + Test de Vocalización</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -4031,6 +4032,23 @@
     .lead-ventana-hint.show.bloqueada { color: #b42318; }
     /* El botón no tiene sentido en el teléfono ni dentro de la propia ventana para celular */
     body[data-device="mobile"] .lead-ventana-btn, body[data-ventana-cel] .lead-ventana-btn { display: none; }
+    /* Etapa 2: guardar en el CRM */
+    .lead-pre-hint.show.err { color: #b42318; }
+    .crm-login { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-top: 6px; }
+    .crm-lead-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 6px; }
+    .crm-login[hidden], .crm-sesion[hidden], .crm-lead-row[hidden] { display: none; }
+    .crm-login input, .crm-lead-row input { width: 100%; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 7px 10px; font-family: var(--body); font-size: 13.5px; font-weight: 700; color: var(--navy); background: #ffffff; outline: none; }
+    .crm-login input:focus, .crm-lead-row input:focus { border-color: var(--sky-brand); }
+    .crm-sesion { margin: 5px 2px 0; font-size: 11.5px; font-weight: 700; color: #475569; }
+    .crm-salir { border: 0; background: none; color: var(--sky-brand); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0 2px; }
+    .exec-crm-estado { font-size: 13px; font-weight: 800; color: #475569; margin-bottom: 4px; }
+    .exec-crm-estado.ok { color: #0f6e42; }
+    .exec-crm-estado.err { color: #b42318; }
+    .exec-cal-titulo { margin-top: 10px; font-size: 13px; font-weight: 800; color: var(--navy); }
+    .exec-cal { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; margin: 6px 0 0; cursor: pointer; user-select: none; }
+    .exec-cal input { width: auto; margin: 3px 0 0; flex: none; }
+    .exec-fotos { margin-top: 10px; font-size: 12px; font-weight: 700; color: #64748b; }
+    body[data-device="mobile"] .crm-login { grid-template-columns: 1fr; }
   </style>
 </head>
 
@@ -4104,6 +4122,12 @@
               <input type="text" id="homeLeadParent" maxlength="48" placeholder="Nombre del papá / mamá (opcional)" autocomplete="off">
             </div>
             <div class="lead-pre-hint" id="homeLeadHint"></div>
+            <div class="crm-login" id="homeCrmLogin" hidden>
+              <input type="email" id="homeCrmEmail" placeholder="Correo del CRM" autocomplete="username">
+              <input type="password" id="homeCrmClave" placeholder="Contraseña del CRM" autocomplete="current-password">
+              <button type="button" class="lead-find-btn" id="btnHomeCrmEntrar">Entrar</button>
+            </div>
+            <div class="crm-sesion" id="homeCrmSesion" hidden>CRM: <span id="homeCrmQuien"></span> · <button type="button" class="crm-salir" id="btnHomeCrmSalir">Salir</button></div>
             <div class="lead-pre-zoom" id="homeZoomHint" hidden></div>
             <button type="button" class="lead-find-btn lead-ventana-btn" id="btnVentanaCel" title="Abre la presentación en una ventana alta y angosta: en un celular vertical se ve grande, sin franjas negras">📱 Ventana para celular</button>
             <div class="lead-pre-hint lead-ventana-hint" id="ventanaCelHint"></div>
@@ -4700,7 +4724,7 @@
     </div>
   </div>
 
-  <!-- Ensayo de Formulario de Matrícula (mismos campos que Matricula.html, 100 % local sin tocar GAS/producción) -->
+  <!-- Formulario de Matrícula (mismos campos que Matricula.html). Se GUARDA en el CRM recién con «✓ Confirmar cierre» de la Zona del Ejecutivo (etapa 2, 12-dic-2026). -->
   <div class="mat-overlay" id="matOverlay" role="dialog" aria-modal="true" aria-label="Formulario de matrícula">
     <div class="mat-sheet">
       <div class="mat-head">
@@ -4878,6 +4902,40 @@
 
           <div class="exec-done-box" id="execDoneBox"></div>
         </div>
+
+        <div class="mat-sec" id="execCrmSec">
+          <div class="mat-sec-hdr"><span class="mat-sec-num">2</span>Guardar en el CRM</div>
+          <div class="exec-crm-estado" id="execCrmEstado"></div>
+          <button type="button" class="crm-salir" id="btnExecCrmCambiar" hidden>Cambiar lead</button>
+          <div class="crm-login" id="execCrmLogin" hidden>
+            <input type="email" id="execCrmEmail" placeholder="Correo del CRM" autocomplete="username">
+            <input type="password" id="execCrmClave" placeholder="Contraseña" autocomplete="current-password">
+            <button type="button" class="lead-find-btn" id="btnExecCrmEntrar">Entrar</button>
+          </div>
+          <div class="crm-lead-row" id="execCrmLeadRow" hidden>
+            <input type="tel" id="execCrmTel" maxlength="16" placeholder="Teléfono del lead" autocomplete="off">
+            <button type="button" class="lead-find-btn" id="btnExecCrmBuscar">🔍 Buscar lead</button>
+          </div>
+          <div class="lead-pre-hint" id="execCrmHint"></div>
+          <div class="mat-grid-2" style="margin-top:8px">
+            <div class="mat-field">
+              <label>Modalidad</label>
+              <select id="execModalidad">
+                <option value="Videollamada" selected>Videollamada</option>
+                <option value="Cita">Cita (En oficina)</option>
+                <option value="Visita">Visita (A domicilio)</option>
+              </select>
+            </div>
+            <div class="mat-field" id="execSegWrap" style="display:none">
+              <label for="execSeguimiento">📅 Próximo seguimiento <span class="req">*</span></label>
+              <input type="datetime-local" id="execSeguimiento">
+            </div>
+          </div>
+          <div class="exec-cal-titulo">¿Cómo llegó este lead a la cita?</div>
+          <label class="exec-cal"><input type="checkbox" id="execCalEcon"><span>Tenía <strong>decisión económica</strong> (podía pagar y decidir)</span></label>
+          <label class="exec-cal"><input type="checkbox" id="execCalCult"><span>Tenía <strong>decisión cultural</strong> (estaba quien decide la educación del niño, o el niño)</span></label>
+          <div class="exec-fotos" id="execFotosEstado"></div>
+        </div>
       </div>
 
       <div class="mat-foot">
@@ -4980,14 +5038,37 @@ window.Flynn = (() => {
     const c = Math.cos(t.r), s = Math.sin(t.r);
     return [t.x + dx * c - dy * s, t.y + dx * s + dy * c];
   }
-  function drawTube(ctx, t) {
-    const K = t.K, w = 40 * K, L = 58 * K;
+  function drawTubeBack(ctx, t) {
+    const K = t.K, cx = t.out * 5.5 * K, y1 = 68 * K, rx = 22.5 * K, ry = 8.5 * K;
     ctx.save(); ctx.globalAlpha = t.a; ctx.translate(t.x, t.y); ctx.rotate(t.r);
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -6 * K, w, L, 12 * K) : ctx.rect(-w / 2, -6 * K, w, L);
+    ctx.beginPath(); ctx.ellipse(cx, y1, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#014f7d'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, y1, rx, ry, 0, 0, Math.PI, false);
+    ctx.lineWidth = 3.1 * K; ctx.strokeStyle = '#0b0b0b'; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.restore();
+  }
+  function drawTubeFront(ctx, t) {
+    const K = t.K, out = t.out, y0 = -18 * K, y1 = 68 * K, cx = out * 5.5 * K;
+    const hw0 = 25 * K, hw1 = 22.5 * K, ry = 8.5 * K, midY = (y0 + y1) * 0.48;
+    const rCtrlX = (hw0 + cx + hw1) * 0.5 + (out > 0 ? 3.5 : -2.0) * K;
+    const lCtrlX = (-hw0 + cx - hw1) * 0.5 + (out > 0 ? 2.0 : -3.5) * K;
+    ctx.save(); ctx.globalAlpha = t.a; ctx.translate(t.x, t.y); ctx.rotate(t.r);
+    ctx.beginPath();
+    ctx.moveTo(hw0, y0);
+    ctx.quadraticCurveTo(rCtrlX, midY, cx + hw1, y1);
+    ctx.ellipse(cx, y1, hw1, ry, 0, 0, Math.PI, true);
+    ctx.quadraticCurveTo(lCtrlX, midY, -hw0, y0);
+    ctx.quadraticCurveTo(0, y0 - 11 * K, hw0, y0);
+    ctx.closePath();
     ctx.fillStyle = '#027cc2'; ctx.fill();
-    ctx.lineWidth = 3.2 * K; ctx.strokeStyle = '#0b0b0b'; ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(0, L - 6 * K, w / 2 - 1.6 * K, 6 * K, 0, 0, 7);
-    ctx.fillStyle = '#015f96'; ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = 'rgba(1, 56, 94, 0.22)';
+    const shSide = out > 0 ? -1 : 1;
+    ctx.beginPath(); ctx.ellipse(shSide * hw0 * 0.85, (y0 + y1) * 0.52, hw0 * 0.65, (y1 - y0) * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, y1 - 5.5 * K, hw1 * 0.92, ry * 0.85, 0, Math.PI * 1.08, Math.PI * 1.92, false);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'; ctx.lineWidth = 2.0 * K; ctx.stroke();
+    ctx.restore();
+    ctx.lineWidth = 3.1 * K; ctx.strokeStyle = '#0b0b0b'; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
     ctx.restore();
   }
   // Parche de piel que tapa las líneas de las articulaciones (codo y rodilla)
@@ -4999,7 +5080,8 @@ window.Flynn = (() => {
     ctx.restore();
   }
   function put(ctx, t) {
-    if (t.tube) return drawTube(ctx, t);
+    if (t.tubeBack) return drawTubeBack(ctx, t);
+    if (t.tubeFront) return drawTubeFront(ctx, t);
     if (t.joint) return drawJoint(ctx, t);
     const im = IMG[t.dark ? t.name + '_d' : t.name] || IMG[t.name]; if (!im || (im.complete === false)) return;
     ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.r); ctx.scale(t.sx * t.k, t.sy * t.k);
@@ -5082,11 +5164,15 @@ window.Flynn = (() => {
       const HIN = 9 * K * fsy; // la mano se monta sobre el final del antebrazo
       const hand = T(handName, wr[0] + Math.sin(fr) * HIN, wr[1] - Math.cos(fr) * HIN, fr + (waving ? out * Math.sin(t * 8 + .6) * .15 : 0), hs, hs, K * S.hand * (back ? .9 : 1));
       const sleeve = T('sleeve' + (back ? 'B' : 'F') + (sg < 0 ? 'L' : 'R'), shp[0], shp[1], srot, 1, 1, K);
-      // Con el brazo levantado, la manga se dibuja como un tubo alrededor del brazo
+      /* Con el brazo levantado, la manga se dibuja en 2 capas (boca detras del brazo y tela al frente) sin duplicar el sprite */
       const raise = Math.abs(srot) > .6 ? 1 : 0;
-      const tube = raise > 0 ? { tube: true, x: shp[0], y: shp[1], r: ur, a: raise, K } : null;
-      const seq = tube ? [ua, sleeve, tube] : [ua, sleeve];
-      if (waving) { arms.push(...seq); late.push(fa, hand); } else arms.push(ua, fa, ...seq.slice(1), hand);
+      if (raise > 0) {
+        const tb = { tubeBack: true, x: shp[0], y: shp[1], r: ur, out, a: raise, K };
+        const tf = { tubeFront: true, x: shp[0], y: shp[1], r: ur, out, a: raise, K };
+        if (waving) { arms.push(tb, ua, tf); late.push(fa, hand); } else arms.push(tb, ua, tf, fa, hand);
+      } else {
+        if (waving) { arms.push(ua, sleeve); late.push(fa, hand); } else arms.push(ua, fa, sleeve, hand);
+      }
     }
 
     const nk = pt(torso, 'neck');
@@ -5669,22 +5755,231 @@ window.Flynn = (() => {
         if (typeof renderInvestment === 'function') renderInvestment();
       }
 
-      if (homeLeadTel) homeLeadTel.addEventListener('input', syncLeadFromHome);
+      // ── Etapa 2 (12-dic-2026): la presentación GUARDA en el CRM ──
+      // Habla con el CRM por doPost, con JSON en Content-Type text/plain (con application/json el
+      // navegador pide un permiso previo que Apps Script no contesta). La sesión es la del usuario del
+      // CRM, en el localStorage de ESTE sitio (prog_crm_token): no es el de los paneles.
+      // 🔴 El lead vinculado vive SOLO en memoria y se suelta al cambiar el teléfono y al guardar: una
+      //    venta nunca puede caer en el lead de la presentación anterior.
+      // 🔴 El plan, los montos y el resultado los recalcula el servidor: acá solo viaja el plan elegido,
+      //    cuántos estudiantes y cuánto se recibió.
+      var CRM_API = (document.querySelector('meta[name="crm-api"]') || {}).content || '';
+      var CRM_TOKEN_KEY = 'prog_crm_token';
+      var CRM_QUIEN_KEY = 'prog_crm_ejecutivo';
+      // idemLead: el lead del idem (volver a vincular el MISMO lead tras un corte conserva el idem: si el
+      // CRM llegó a guardar, el reintento no duplica). cerrado: esta carga de la página ya guardó un cierre
+      // (una presentación por carga: la siguiente se empieza recargando, sin los datos ni las fotos de esta).
+      var Crm = { token: '', ejecutivo: '', lead: null, enviando: false, idem: '', idemLead: '', cerrado: false };
+      var CRM_BOTON_NUEVA = '<button type="button" class="lead-find-btn" data-nueva-presentacion style="margin-top:8px">🔄 Nueva presentación</button> <span style="font-weight:600">(vuelve a empezar, sin los datos de esta)</span>';
+      document.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('[data-nueva-presentacion]') : null;
+        if (b) location.reload();
+      });
+      try { Crm.token = localStorage.getItem(CRM_TOKEN_KEY) || ''; Crm.ejecutivo = localStorage.getItem(CRM_QUIEN_KEY) || ''; } catch (e) {}
+      window.__BM.crm = Crm;
+
+      function crmPost(cuerpo, intentos) {
+        if (!CRM_API) return Promise.reject(new Error('sin_api'));
+        return fetch(CRM_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .catch(function (err) {
+            // El transporte de Apps Script es de un solo uso y a veces responde un error: se reintenta.
+            // Es seguro: la búsqueda solo lee y el registro es idempotente (idem).
+            if ((intentos || 1) > 1) return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return crmPost(cuerpo, intentos - 1); });
+            throw err;
+          });
+      }
+      function crmGuardarSesion(token, ejecutivo) {
+        Crm.token = token || ''; Crm.ejecutivo = ejecutivo || '';
+        try { localStorage.setItem(CRM_TOKEN_KEY, Crm.token); localStorage.setItem(CRM_QUIEN_KEY, Crm.ejecutivo); } catch (e) {}
+      }
+      function crmOlvidarSesion() {
+        Crm.token = ''; Crm.ejecutivo = ''; Crm.lead = null; Crm.idem = ''; Crm.idemLead = '';
+        try { localStorage.removeItem(CRM_TOKEN_KEY); localStorage.removeItem(CRM_QUIEN_KEY); } catch (e) {}
+      }
+      function crmSesionCaida(r) {
+        if (r && r.error === 'auth') { crmOlvidarSesion(); crmPintar(); return true; }
+        return false;
+      }
+      function crmSoltarLead() { if (Crm.lead) { Crm.lead = null; crmPintar(); } }
+      function crmPonerHint(el, texto, error) {
+        if (!el) return;
+        el.textContent = texto;
+        el.classList.add('show');
+        el.classList.toggle('err', !!error);
+      }
+      function crmReiniciarCierre() {
+        var m = document.getElementById('execModalidad'); if (m) m.value = 'Videollamada';
+        var a = document.getElementById('execCalEcon'); if (a) a.checked = false;
+        var b = document.getElementById('execCalCult'); if (b) b.checked = false;
+        var g = document.getElementById('execSeguimiento'); if (g) g.value = '';
+        // El resultado del cierre ANTERIOR no queda a la vista con otro lead vinculado.
+        var dn = document.getElementById('execDoneBox'); if (dn) dn.classList.remove('show');
+      }
+      var CRM_FOTOS = [['mFotoTAnvLbl', 'titularAnverso'], ['mFotoTRevLbl', 'titularReverso'], ['mFotoUAnvLbl', 'usuarioAnverso'], ['mFotoURevLbl', 'usuarioReverso']];
+      function crmFotoInput(lbl) { return document.querySelector('#matForm input[type="file"][data-flbl="' + lbl + '"]'); }
+      function crmFotosCargadas() {
+        return CRM_FOTOS.filter(function (f) { var i = crmFotoInput(f[0]); return !!(i && i.files && i.files[0]); }).length;
+      }
+      function crmPintarFotos() {
+        var el = document.getElementById('execFotosEstado'); if (!el) return;
+        var n = crmFotosCargadas();
+        el.textContent = n === 4
+          ? '📷 Fotos del CI: 4 de 4. Se guarda la matrícula completa, con el formulario externo.'
+          : '📷 Fotos del CI: ' + n + ' de 4. Sin las 4 se guarda igual, y las fotos se completan después en el CRM.';
+      }
+      function crmPintar() {
+        var conSesion = !!Crm.token;
+        var hs = document.getElementById('homeCrmSesion'), hq = document.getElementById('homeCrmQuien'), hl = document.getElementById('homeCrmLogin');
+        if (hs) hs.hidden = !conSesion;
+        if (hq) hq.textContent = Crm.ejecutivo || '';
+        if (hl && conSesion) hl.hidden = true;
+        var est = document.getElementById('execCrmEstado');
+        var el = document.getElementById('execCrmLogin'), er = document.getElementById('execCrmLeadRow');
+        if (el) el.hidden = !CRM_API || conSesion;
+        if (er) er.hidden = !CRM_API || !conSesion || !!Crm.lead;
+        if (est) {
+          est.className = 'exec-crm-estado';
+          if (!CRM_API) { est.textContent = 'Esta copia no está conectada al CRM: registre la matrícula en el CRM como siempre.'; est.classList.add('err'); }
+          else if (!conSesion) est.textContent = 'Para guardar, entre con su usuario del CRM.';
+          else if (!Crm.lead) est.textContent = 'Sesión: ' + Crm.ejecutivo + '. Busque el lead por su teléfono para vincularlo.';
+          else {
+            est.textContent = '✓ Se guardará en: ' + (Crm.lead.nombre || '(sin nombre)') + ' (' + Crm.lead.tel + ') · ahora en ' + (Crm.lead.etapa || 'sin etapa');
+            est.classList.add('ok');
+            // El celular del formulario no es el del lead vinculado: puede ser el del titular (válido) o
+            // de OTRO usuario. Se avisa, no se frena.
+            var cel = String((document.getElementById('mTCelular') || {}).value || '').replace(/\D+/g, '');
+            var del = String(Crm.lead.telBuscado || '');
+            if (cel.length >= 7 && del.length >= 7 && cel.slice(-8) !== del.slice(-8)) {
+              est.textContent += ' · ⚠️ el celular del formulario (…' + cel.slice(-3) + ') no es el de este lead: revise que sea el mismo usuario.';
+              est.classList.remove('ok'); est.classList.add('err');
+            }
+          }
+        }
+        var bc = document.getElementById('btnExecCrmCambiar');
+        if (bc) bc.hidden = !CRM_API || !conSesion || !Crm.lead;
+        var tel = document.getElementById('execCrmTel');
+        if (tel && !tel.value) tel.value = window.__BM.leadTel || ((document.getElementById('mTCelular') || {}).value || '');
+        crmPintarFotos();
+      }
+      function crmEntrar(email, clave, hintEl) {
+        if (!String(email || '').trim() || !String(clave || '')) { crmPonerHint(hintEl, 'Escriba su correo y su contraseña del CRM.', true); return Promise.resolve(false); }
+        crmPonerHint(hintEl, 'Entrando al CRM…', false);
+        return crmPost({ accion: 'ingresar', email: String(email).trim(), clave: String(clave) }, 1).then(function (r) {
+          if (!r || !r.ok) { crmPonerHint(hintEl, (r && r.message) || 'No se pudo entrar al CRM.', true); return false; }
+          crmGuardarSesion(r.token, r.ejecutivo);
+          crmPintar();
+          crmPonerHint(hintEl, '✓ Sesión del CRM: ' + (r.ejecutivo || ''), false);
+          return true;
+        }, function () { crmPonerHint(hintEl, 'No se pudo conectar con el CRM. Revise el internet.', true); return false; });
+      }
+      function crmBuscarLead(tel, hintEl) {
+        if (Crm.cerrado) { crmPonerHint(hintEl, 'Esta presentación ya se guardó en el CRM. Para otra, recargue la página: empieza de cero, sin los datos de esta.', true); return Promise.resolve(false); }
+        var t = String(tel || '').replace(/\D+/g, '');
+        if (t.length < 7) { crmPonerHint(hintEl, 'Escriba el teléfono del lead (al menos 7 números).', true); return Promise.resolve(false); }
+        crmPonerHint(hintEl, 'Buscando el lead en el CRM…', false);
+        return crmPost({ accion: 'buscarLead', token: Crm.token, tel: t }, 2).then(function (r) {
+          if (crmSesionCaida(r)) { crmPonerHint(hintEl, 'Su sesión del CRM venció: entre de nuevo.', true); return false; }
+          if (!r || !r.ok) { crmSoltarLead(); crmPonerHint(hintEl, (r && r.message) || 'No se encontró el lead.', true); return false; }
+          Crm.lead = { row: r.row, id: r.id, nombre: r.nombre || '', etapa: r.etapa || '', tel: r.tel || '', telBuscado: t };
+          if (Crm.idemLead !== r.id) { Crm.idem = ''; Crm.idemLead = ''; crmReiniciarCierre(); }
+          crmPonerHint(hintEl, '✓ Lead del CRM: ' + (r.nombre || '(sin nombre)') + ' · ' + (r.etapa || 'sin etapa') + ' · ' + (r.tel || '')
+            + (r.varios > 1 ? ' · ojo: hay ' + r.varios + ' leads con ese número, revise que sea este' : ''), false);
+          crmPintar();
+          return true;
+        }, function () { crmPonerHint(hintEl, 'No se pudo conectar con el CRM. Revise el internet.', true); return false; });
+      }
+      function crmEntrarDesde(prefijo, hintEl, luego) {
+        var em = document.getElementById(prefijo + 'CrmEmail'), cl = document.getElementById(prefijo + 'CrmClave');
+        return crmEntrar(em && em.value, cl && cl.value, hintEl).then(function (ok) {
+          if (ok && cl) cl.value = '';
+          if (ok && luego) luego();
+        });
+      }
+      function crmSalir(hintEl) {
+        if (Crm.token) crmPost({ accion: 'salir', token: Crm.token }, 1).catch(function () {});
+        crmOlvidarSesion();
+        crmPintar();
+        crmPonerHint(hintEl, 'Sesión del CRM cerrada.', false);
+      }
+
+      if (homeLeadTel) homeLeadTel.addEventListener('input', function () {
+        syncLeadFromHome();
+        // Otro teléfono = otro lead: el vinculado se suelta (nunca guardar en el de la presentación anterior).
+        if (Crm.lead && homeLeadTel.value.replace(/\D+/g, '') !== Crm.lead.telBuscado) {
+          crmSoltarLead();
+          if (homeLeadHint) { homeLeadHint.textContent = ''; homeLeadHint.classList.remove('show', 'err'); }
+        }
+      });
       if (homeLeadParent) homeLeadParent.addEventListener('input', syncLeadFromHome);
+      function crmLeadAlInicio() {
+        if (homeLeadParent && !homeLeadParent.value.trim() && Crm.lead && Crm.lead.nombre) {
+          homeLeadParent.value = Crm.lead.nombre.slice(0, 48);
+          syncLeadFromHome();
+        }
+      }
+      function crmBuscarDesdeInicio() {
+        crmBuscarLead(window.__BM.leadTel, homeLeadHint).then(function (ok) {
+          if (ok) crmLeadAlInicio();
+          else if (!Crm.token) { var hl = document.getElementById('homeCrmLogin'); if (hl) hl.hidden = false; }
+        });
+      }
       if (btnHomeLeadFind) {
         btnHomeLeadFind.addEventListener('click', function () {
           syncLeadFromHome();
-          if (!homeLeadHint) return;
           if (!window.__BM.leadTel) {
-            homeLeadHint.textContent = 'Escriba el teléfono del lead para vincularlo (en producción lo buscará automático en el CRM).';
-            homeLeadHint.classList.add('show');
+            crmPonerHint(homeLeadHint, 'Escriba el teléfono del lead para buscarlo en el CRM.', true);
             if (homeLeadTel) homeLeadTel.focus();
             return;
           }
-          homeLeadHint.textContent = '✓ Teléfono ' + window.__BM.leadTel + ' listo para matrícula y WhatsApp (modo ensayo: en producción cargará el titular desde el CRM).';
-          homeLeadHint.classList.add('show');
+          if (!CRM_API) { crmPonerHint(homeLeadHint, '✓ Teléfono ' + window.__BM.leadTel + ' listo para la matrícula y WhatsApp (esta copia no está conectada al CRM).', false); return; }
+          if (!Crm.token) {
+            var hl = document.getElementById('homeCrmLogin'); if (hl) hl.hidden = false;
+            crmPonerHint(homeLeadHint, 'Entre con su usuario del CRM para buscar el lead.', false);
+            var em = document.getElementById('homeCrmEmail'); if (em) em.focus();
+            return;
+          }
+          crmBuscarDesdeInicio();
         });
       }
+      (function () {
+        var b = document.getElementById('btnHomeCrmEntrar');
+        if (b) b.addEventListener('click', function () {
+          crmEntrarDesde('home', homeLeadHint, function () { if (window.__BM.leadTel) crmBuscarDesdeInicio(); });
+        });
+        var c = document.getElementById('homeCrmClave');
+        if (c) c.addEventListener('keydown', function (e) { if (e.key === 'Enter' && b) b.click(); });
+        var x = document.getElementById('btnHomeCrmSalir');
+        if (x) x.addEventListener('click', function () { crmSalir(homeLeadHint); });
+        var be = document.getElementById('btnExecCrmEntrar');
+        var hint = document.getElementById('execCrmHint');
+        if (be) be.addEventListener('click', function () { crmEntrarDesde('exec', hint, null); });
+        var ce = document.getElementById('execCrmClave');
+        if (ce) ce.addEventListener('keydown', function (e) { if (e.key === 'Enter' && be) be.click(); });
+        var bb = document.getElementById('btnExecCrmBuscar');
+        if (bb) bb.addEventListener('click', function () { crmBuscarLead((document.getElementById('execCrmTel') || {}).value, hint); });
+        var bcl = document.getElementById('btnExecCrmCambiar');
+        if (bcl) bcl.addEventListener('click', function () {
+          crmSoltarLead();
+          var tt = document.getElementById('execCrmTel');
+          if (tt) { tt.value = ''; tt.focus(); }
+          crmPonerHint(hint, 'Escriba el teléfono del lead correcto y toque «🔍 Buscar lead».', false);
+        });
+        for (var fi = 0; fi < CRM_FOTOS.length; fi++) {
+          var inp = crmFotoInput(CRM_FOTOS[fi][0]);
+          if (inp) inp.addEventListener('change', crmPintarFotos);
+        }
+        // Una sesión guardada se confirma al abrir (puede haber vencido o haberse dado de baja).
+        if (CRM_API && Crm.token) {
+          var tokInicial = Crm.token;
+          crmPost({ accion: 'sesion', token: tokInicial }, 2).then(function (r) {
+            if (Crm.token !== tokInicial) return;   // mientras tanto se salió o entró otra persona
+            if (crmSesionCaida(r)) return;
+            if (r && r.ok) { Crm.ejecutivo = r.ejecutivo || Crm.ejecutivo; crmGuardarSesion(Crm.token, Crm.ejecutivo); crmPintar(); }
+          }, function () {});
+        }
+        crmPintar();
+      })();
 
       function syncFromHomeForm() {
         syncLeadFromHome();
@@ -6418,7 +6713,7 @@ window.Flynn = (() => {
         if (execFamWrap) execFamWrap.hidden = true;
         if (execFamChk) execFamChk.checked = !!familyBenefitOn;
 
-        var monto = Math.max(0, parseFloat(execMontoHoy ? execMontoHoy.value : 0) || 0);
+        var monto = Math.max(0, Math.round(parseFloat(execMontoHoy ? execMontoHoy.value : 0) || 0));   // entero, como el CRM
         var pend = Math.max(0, plan.total - monto);
         var kvT = document.getElementById('execKvTotal');
         var kvI = document.getElementById('execKvInsc');
@@ -6430,6 +6725,8 @@ window.Flynn = (() => {
         if (kvP) kvP.textContent = fmtBs(pend);
 
         var res = computeAutoResultado(monto, plan);
+        var segWrap = document.getElementById('execSegWrap');
+        if (segWrap) segWrap.style.display = res.code === 'MATRICULA' ? 'none' : '';
         if (execAutoRes) execAutoRes.className = 'exec-auto-res ' + res.cls;
         if (execResTitle) execResTitle.textContent = res.title;
         if (execResSub) execResSub.textContent = res.sub;
@@ -6451,6 +6748,7 @@ window.Flynn = (() => {
         var plan = getCurrentExecPlanNumbers();
         if (execMontoHoy && execMontoHoy.value === '') execMontoHoy.value = String(plan.insc);
         syncExecZone();
+        crmPintar();
         if (execOverlay) execOverlay.classList.add('open');
       }
 
@@ -6514,17 +6812,119 @@ window.Flynn = (() => {
           syncExecZone();
         });
       }
+      function crmMostrarCierre(html) {
+        if (!execDoneBox) return;
+        execDoneBox.innerHTML = html;
+        execDoneBox.classList.add('show');
+      }
+      function crmNuevoIdem() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+      function crmValor(id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; }
+      function crmLeerFormulario(n) {
+        var kids = (typeof savedKids !== 'undefined' && Array.isArray(savedKids)) ? savedKids : [];
+        var kid = function (i) { return (kids[i] && kids[i].name) ? String(kids[i].name).trim() : ''; };
+        return {
+          titular: { nombre: crmValor('mTNombre') || window.__BM.leadParent || '', apellido: crmValor('mTApellido'), edad: crmValor('mTEdad'),
+            ci: crmValor('mTCI'), extension: crmValor('mTExt'), celular: crmValor('mTCelular'), direccion: crmValor('mTDireccion'),
+            dpto: crmValor('mTDpto'), ciudad: crmValor('mTCiudad'), trabajo: crmValor('mTTrabajo'), cargo: crmValor('mTCargo'),
+            direccionTrabajo: crmValor('mTDTrabajo'), ingreso: crmValor('mTIngreso') },
+          usuario: { nombre: crmValor('mUNombre') || kid(0), apellido: crmValor('mUApellido'), edad: crmValor('mUEdad'), ci: crmValor('mUCI'),
+            extension: crmValor('mUExt'), profesion: crmValor('mUProf'), parentesco: crmValor('mUPar'), email: crmValor('mUEmail'),
+            observaciones: crmValor('mUObs') },
+          segundoUsuario: n === 2 ? { nombre: crmValor('mS2Nombre') || kid(1), apellido: crmValor('mS2Apellido'), edad: crmValor('mS2Edad'),
+            ci: crmValor('mS2CI'), parentesco: crmValor('mS2Par') } : null,
+          refs: [1, 2, 3].map(function (i) { return { nombre: crmValor('mR' + i + 'Nom'), telefono: crmValor('mR' + i + 'Tel'), parentesco: crmValor('mR' + i + 'Par') }; })
+        };
+      }
+      // La misma compresión que comprimirFoto de Matricula.html: 1200 px de ancho, JPEG al 75 %.
+      function crmComprimir(file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onerror = function () { reject(new Error('foto')); };
+          reader.onload = function (e) {
+            var img = new Image();
+            img.onerror = function () { reject(new Error('foto')); };
+            img.onload = function () {
+              var w = img.width, h = img.height, MAX_W = 1200;
+              if (w > MAX_W) { h = Math.round(h * MAX_W / w); w = MAX_W; }
+              var cv = document.createElement('canvas');
+              cv.width = w; cv.height = h;
+              cv.getContext('2d').drawImage(img, 0, 0, w, h);
+              resolve({ b64: cv.toDataURL('image/jpeg', 0.75), mime: 'image/jpeg', name: file.name });
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      function crmLeerFotos() {
+        if (crmFotosCargadas() !== 4) return Promise.resolve(null);
+        var out = {};
+        return Promise.all(CRM_FOTOS.map(function (f) {
+          return crmComprimir(crmFotoInput(f[0]).files[0]).then(function (x) { out[f[1]] = x; });
+        })).then(function () { return out; });
+      }
       if (btnExecConfirm) {
         btnExecConfirm.addEventListener('click', function () {
+          if (Crm.enviando) return;
           var snap = syncExecZone();
-          if (execDoneBox) {
-            execDoneBox.innerHTML = '✅ <strong>Cierre:</strong> ' + snap.res.code
+          var resumen = '✅ <strong>Cierre:</strong> ' + snap.res.code
               + ' · ' + snap.plan.label + ' (' + fmtBs(snap.plan.total) + ')'
               + ' · Recibido hoy: <strong>' + fmtBs(snap.monto) + '</strong>'
               + (snap.monto > 0 ? (' por ' + (execFormaPago ? execFormaPago.value : 'QR')) : '')
               + ' · Pendiente: ' + fmtBs(snap.pend);
-            execDoneBox.classList.add('show');
+          var esc = window.__BM.escHtml;
+          if (Crm.cerrado) { crmMostrarCierre('✅ <strong>Esta presentación ya se guardó en el CRM.</strong> Para otra:<br>' + CRM_BOTON_NUEVA); return; }
+          if (snap.monto > snap.plan.total) { crmMostrarCierre('⚠️ <strong>El monto de hoy (' + fmtBs(snap.monto) + ') es mayor que la inversión total (' + fmtBs(snap.plan.total) + ').</strong> Corríjalo antes de confirmar.'); return; }
+          if (!CRM_API) { crmMostrarCierre(resumen + '<br>⚠️ Esta copia no está conectada al CRM: registre la matrícula en el CRM.'); return; }
+          if (!Crm.token) { crmPintar(); crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> entre con su usuario del CRM en «Guardar en el CRM».'); return; }
+          if (!Crm.lead) { crmPintar(); crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> busque el lead por su teléfono en «Guardar en el CRM».'); return; }
+          // Con COD o ABONO, la fecha del próximo seguimiento es obligatoria (como en «Correcto» del CRM).
+          var segIn = document.getElementById('execSeguimiento');
+          var seguimiento = snap.res.code === 'MATRICULA' ? '' : (segIn ? segIn.value : '');
+          if (snap.res.code !== 'MATRICULA' && !(seguimiento && new Date(seguimiento) > new Date())) {
+            crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> con ' + snap.res.code + ' ponga la fecha del <strong>próximo seguimiento</strong> (de ahora en adelante).');
+            if (segIn) segIn.focus();
+            return;
           }
+          Crm.enviando = true;
+          var textoBtn = btnExecConfirm.textContent;
+          btnExecConfirm.disabled = true;
+          btnExecConfirm.textContent = 'Guardando en el CRM…';
+          if (!Crm.idem) { Crm.idem = crmNuevoIdem(); Crm.idemLead = Crm.lead.id; }
+          var lead = Crm.lead;
+          crmMostrarCierre(resumen + '<br>⏳ Guardando en el CRM…');
+          crmLeerFotos().then(function (fotos) {
+            var f = crmLeerFormulario(snap.plan.count);
+            var crono = (typeof window.__BM.cronoDatos === 'function') ? window.__BM.cronoDatos() : null;
+            return crmPost({
+              accion: 'registrar', token: Crm.token, idem: Crm.idem, seguimiento: seguimiento || null, lead: { row: lead.row, id: lead.id },
+              plan: { tipo: snap.plan.key, numUsuarios: snap.plan.count, montoPagado: snap.monto, formaPago: execFormaPago ? execFormaPago.value : 'QR' },
+              modalidad: crmValor('execModalidad') || 'Videollamada',
+              calidad: { econ: !!(document.getElementById('execCalEcon') || {}).checked, cult: !!(document.getElementById('execCalCult') || {}).checked },
+              titular: f.titular, usuario: f.usuario, segundoUsuario: f.segundoUsuario, refs: f.refs,
+              fotos: fotos, tiempos: crono
+            }, 2).then(function (r) {
+              if (crmSesionCaida(r)) { crmMostrarCierre(resumen + '<br>⚠️ Su sesión del CRM venció y no se guardó nada: entre de nuevo en «Guardar en el CRM», busque otra vez el lead y vuelva a tocar «Confirmar cierre».'); return; }
+              if (!r || !r.ok) { crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó:</strong> ' + esc((r && r.message) || 'el CRM no respondió bien.')); return; }
+              var pl = r.plan || {};
+              var av = (r.avisos || []).map(function (a) { return '<br>⚠️ ' + esc(a); }).join('');
+              crmMostrarCierre('<strong>' + esc(r.message || '✅ Guardado en el CRM.').split('\n').join('<br>') + '</strong>' + av
+                + '<br>Quedó: ' + esc(r.resultado) + ' · ' + fmtBs(pl.valorTotal || 0) + ' · recibido ' + fmtBs(pl.montoPagado || 0) + ' · pendiente ' + fmtBs(pl.montoPendiente || 0)
+                + '<br>' + CRM_BOTON_NUEVA);
+              Crm.lead = null; Crm.idem = ''; Crm.idemLead = ''; Crm.cerrado = true;
+              window.__BM.crmGuardado = r;
+              crmPintar();
+              crmPonerHint(homeLeadHint, '✓ Guardado en el CRM' + (r.matId ? ' (' + r.matId + ')' : '') + '. Para otra presentación, recargue la página (empieza de cero).', false);
+            });
+          }).catch(function (err) {
+            crmMostrarCierre(resumen + '<br>⚠️ ' + (err && err.message === 'foto'
+              ? 'Una de las fotos no se pudo leer: vuelva a cargarla y toque «Confirmar cierre».'
+              : 'No se pudo conectar con el CRM. Revise el internet y vuelva a tocar «Confirmar cierre»: no se duplica.'));
+          }).then(function () {
+            Crm.enviando = false;
+            btnExecConfirm.disabled = false;
+            btnExecConfirm.textContent = textoBtn;
+          });
         });
       }
 
@@ -6774,6 +7174,10 @@ window.Flynn = (() => {
           });
         }
         function totalSeg() { var t = 0; for (var k in seg) t += seg[k]; return t; }
+        // Lo que viaja al CRM con «Confirmar cierre» (hoja oculta Presentacion_Tiempos).
+        window.__BM.cronoDatos = function () {
+          return { total: totalSeg(), partes: partes().map(function (p) { return { nombre: p.nombre, seg: p.t }; }) };
+        };
         function texto() {
           var d = new Date();
           var l = ['Presentación del programa · ' + d.getDate() + '/' + (d.getMonth() + 1) + ' · ' + fmt(totalSeg())];
@@ -6783,7 +7187,7 @@ window.Flynn = (() => {
         function mostrar() {
           var lis = partes().map(function (p) { return '<li><span>' + p.nombre + '</span><b>' + fmt(p.t) + '</b></li>'; }).join('');
           card.innerHTML = '<h4>⏱ Su presentación duró</h4><div class="crono-total">' + fmt(totalSeg()) + '</div>'
-            + '<small>Sin contar el llenado de la matrícula.</small><p class="crono-piloto">Piloto: la matrícula no se guarda aquí. Regístrela en el CRM como siempre.</p><ul>' + lis + '</ul>'
+            + '<small>Sin contar el llenado de la matrícula.</small><p class="crono-piloto">La matrícula se guarda en el CRM con «✓ Confirmar cierre» de la Zona del Ejecutivo.</p><ul>' + lis + '</ul>'
             + '<div class="crono-btns"><button type="button" data-crono="copiar">📋 Copiar</button><button type="button" data-crono="cerrar">Cerrar</button></div>';
           card.classList.add('open');
         }
