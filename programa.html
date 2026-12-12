@@ -4020,7 +4020,8 @@
     body[data-tema="marca"] .term-btn.active:not(.auth-term) { background: #003849; color: #ffffff; }
     body[data-tema="marca"] .marca-amigos { display: block; width: min(440px, 92%); height: auto; margin-top: 18px; filter: drop-shadow(0 10px 18px rgba(0, 56, 73, 0.22)); }
     body[data-device="mobile"] .marca-amigos { width: min(300px, 90%); margin: 12px auto 0; }
-    body[data-device="mobile"] #btnTema .btn-lbl-long { display: none; }
+    body[data-device="mobile"] #btnTema .btn-lbl-long,
+    body[data-device="mobile"] #btnSonido .btn-lbl-long { display: none; }
   </style>
 </head>
 
@@ -4043,7 +4044,8 @@
       <button type="button" class="hud-btn test-pill" id="btnOpenTestTop"><svg class="bm-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="5.5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/><path d="M8.5 10.5V14.5M6.5 12.5H10.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="11.5" r="1.1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1.1" fill="currentColor"/></svg> Test<span class="btn-lbl-long"> de vocalización</span></button>
       <button type="button" class="hud-btn" id="btnDeviceView" title="Cambiar entre vista para PC y vista para celular"><svg class="bm-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17.5" r="1" fill="currentColor"/></svg> Vista celular</button>
       <button type="button" class="hud-btn" id="btnKidName">👦👧 Personalizar</button>
-      <button type="button" class="hud-btn" id="btnTema" title="Cambiar los colores de la presentación">🎨<span class="btn-lbl-long"> Tema: Clásico</span></button>
+      <button type="button" class="hud-btn" id="btnSonido" title="Activar o silenciar los sonidos de la presentación">🔊<span class="btn-lbl-long"> Sonido</span></button>
+      <button type="button" class="hud-btn" id="btnTema" title="Cambiar los colores de la presentación">🎨<span class="btn-lbl-long"> Tema 1</span></button>
       <button type="button" class="hud-btn" id="btnFull">⛶ Pantalla completa</button>
     </div>
   </header>
@@ -5338,7 +5340,7 @@ window.Flynn = (() => {
       (function () {
         var btn = document.getElementById('btnTema');
         var lbl = btn ? btn.querySelector('.btn-lbl-long') : null;
-        var NOMBRES = { clasico: 'Clásico', marca: 'Marca', marca2: 'Marca · precios claros' };
+        var NOMBRES = { clasico: '1', marca: '2', marca2: '3' };
         var actual = 'clasico';
         function poner(t) {
           if (!NOMBRES[t]) t = 'clasico';
@@ -5347,7 +5349,7 @@ window.Flynn = (() => {
           else document.body.setAttribute('data-tema', 'marca');
           if (t === 'marca2') document.body.setAttribute('data-calma', '1');
           else document.body.removeAttribute('data-calma');
-          if (lbl) lbl.textContent = ' Tema: ' + NOMBRES[t];
+          if (lbl) lbl.textContent = ' Tema ' + NOMBRES[t];
           try { localStorage.setItem('bm_tema', t); } catch (e) {}
         }
         var guardado = 'clasico';
@@ -5356,6 +5358,79 @@ window.Flynn = (() => {
         if (btn) btn.addEventListener('click', function () {
           poner(actual === 'clasico' ? 'marca' : (actual === 'marca' ? 'marca2' : 'clasico'));
         });
+      })();
+
+      // ── Sonidos de la presentación (12-dic-2026). Pocos y cortos: nunca de fondo mientras el asesor explica,
+      //    nada en la pantalla de precios. Festejo al llegar a «¡Inscripción lista!». Se silencia con 🔊 (bm_sonido). ──
+      (function () {
+        var btn = document.getElementById('btnSonido');
+        var lbl = btn ? btn.querySelector('.btn-lbl-long') : null;
+        var activo = true;
+        try { activo = localStorage.getItem('bm_sonido') !== '0'; } catch (e) {}
+        var ac = null, bufs = {};
+        function pintar() {
+          if (!btn) return;
+          btn.firstChild.nodeValue = activo ? '🔊' : '🔇';
+          if (lbl) lbl.textContent = activo ? ' Sonido' : ' Silencio';
+          btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+        }
+        function contexto() {
+          if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
+          if (ac && ac.state === 'suspended') ac.resume().catch(function () {});
+          return ac;
+        }
+        function nota(f, t0, d, v) {
+          var o = ac.createOscillator(), g = ac.createGain();
+          o.type = 'triangle'; o.frequency.setValueAtTime(f, t0);
+          g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+          o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.05);
+        }
+        function festejo() {
+          var t = ac.currentTime + 0.05;
+          [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { nota(f, t + i * 0.11, i === 3 ? 0.6 : 0.22, 0.09); });
+        }
+        function voz(clave, retraso) {
+          var b64 = window.CLIPS && window.CLIPS[clave];
+          if (!b64) return;
+          var listo = bufs[clave] ? Promise.resolve(bufs[clave]) : new Promise(function (ok) {
+            try {
+              var bin = atob(b64), u = new Uint8Array(bin.length);
+              for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+              ac.decodeAudioData(u.buffer, function (b) { bufs[clave] = b; ok(b); }, function () { ok(null); });
+            } catch (e) { ok(null); }
+          });
+          listo.then(function (b) {
+            if (!b || !activo) return;
+            var src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination);
+            src.start(ac.currentTime + (retraso || 0));
+          });
+        }
+        function sonar(momento) {
+          if (!activo || (window.__BM && window.__BM.testOpen) || !contexto()) return;
+          try {
+            if (momento === 'cierre') { festejo(); voz('guide|great job you did it', 0.75); }
+          } catch (e) {}
+        }
+        window.__BM.sonar = sonar;
+        pintar();
+        if (btn) btn.addEventListener('click', function () {
+          activo = !activo;
+          try { localStorage.setItem('bm_sonido', activo ? '1' : '0'); } catch (e) {}
+          pintar();
+          if (activo) contexto();
+        });
+        // Desbloquear el audio con el primer gesto (los navegadores no dejan sonar antes)
+        ['pointerdown', 'keydown'].forEach(function (ev) {
+          document.addEventListener(ev, function () { if (activo) contexto(); }, { once: true, capture: true });
+        });
+        var ultimo = document.body.getAttribute('data-slide');
+        new MutationObserver(function () {
+          var ahora = document.body.getAttribute('data-slide');
+          if (ahora === ultimo) return;
+          ultimo = ahora;
+          if (ahora === '13') sonar('cierre');
+        }).observe(document.body, { attributes: true, attributeFilter: ['data-slide'] });
       })();
 
       // Modo dual: Vista PC / Vista Celular (automático <= 600px + botón manual)
