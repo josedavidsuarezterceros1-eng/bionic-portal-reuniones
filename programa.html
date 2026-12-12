@@ -3986,6 +3986,19 @@
     body[data-tema="marca"] .inv-cmp-card.bionic .inv-cmp-num,
     body[data-tema="marca"] .inv-card.plan .inv-big-num { color: #003849; }
     body[data-tema="marca"] .inv-tip { color: #003849; }
+    /* Inversión (v9): azul oscuro = valor; verde = ahorro y lo recomendado; naranja = solo hoy */
+    body[data-tema="marca"] #invPlanDetail { font-size: 15px; color: #2a4b5a; }
+    body[data-tema="marca"] #invPlanDetail strong { font-size: 20px; font-weight: 900; color: #003849; }
+    body[data-tema="marca"] .inv-save-pill,
+    body[data-tema="marca"] .inv-plan-tag.save { background: #dff5e9; color: #0f6e42; }
+    body[data-tema="marca"] .inv-wrap[data-step="2"] .inv-campaign-note { background: #d9481a; border-color: #b5300a; color: #ffffff; font-size: 14px; padding: 7px 18px; box-shadow: 0 8px 18px rgba(181, 48, 10, 0.28); }
+    body[data-tema="marca"] .inv-card.cash { border-color: #22b573; border-width: 3px; box-shadow: 0 14px 32px rgba(15, 110, 66, 0.20); }
+    body[data-tema="marca"] .inv-options:has(.inv-card.plan.selected) .inv-card.cash { border-width: 2px; border-color: rgba(34, 181, 115, 0.40); box-shadow: var(--shadow); }
+    body[data-tema="marca"] .inv-card.plan.selected { border-color: #003849; box-shadow: 0 16px 36px rgba(0, 56, 73, 0.20); }
+    body[data-tema="marca"] .term-tabs { background: #e6eef1; }
+    body[data-tema="marca"] .inv-card.plan .inv-badge { background: #e6eef1; color: #003849; }
+    body[data-tema="marca"] .term-btn:not(.auth-term) { color: #003849; }
+    body[data-tema="marca"] .term-btn.active:not(.auth-term) { background: #003849; color: #ffffff; }
     body[data-tema="marca"] .marca-amigos { display: block; width: min(440px, 92%); height: auto; margin-top: 18px; filter: drop-shadow(0 10px 18px rgba(0, 56, 73, 0.22)); }
     body[data-device="mobile"] .marca-amigos { width: min(300px, 90%); margin: 12px auto 0; }
     body[data-device="mobile"] #btnTema .btn-lbl-long { display: none; }
