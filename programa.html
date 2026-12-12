@@ -3953,6 +3953,24 @@
        Values Show, inscripción) en amarillo; las de leer (cerebro, programa, requisitos, precios)
        en crema claro, con más contraste para que no se laven en Meet. El tema «Clásico» es el
        de antes, sin cambios. Se elige con el botón 🎨 y queda guardado en el navegador. */
+    /* Inversión, lectura en Meet (v11, todos los temas): inscripción grande, ahorro en verde, campaña visible, contado con más peso */
+    #invPlanDetail { font-size: 15px; }
+    #invPlanDetail strong { font-size: 20px; font-weight: 900; color: var(--navy); }
+    .inv-save-pill, .inv-plan-tag.save { background: #dff5e9; color: #0f6e42; }
+    .inv-wrap[data-step="2"] .inv-campaign-note { background: #d9481a; border-color: #b5300a; color: #ffffff; font-size: 14px; padding: 7px 18px; box-shadow: 0 8px 18px rgba(181, 48, 10, 0.28); }
+    .inv-card.cash { border-color: #22b573; border-width: 3px; box-shadow: 0 14px 32px rgba(15, 110, 66, 0.20); }
+    .inv-options:has(.inv-card.plan.selected) .inv-card.cash { border-width: 2px; border-color: rgba(34, 181, 115, 0.40); box-shadow: var(--shadow); }
+    /* Tercer tema provisional «Marca · precios claros»: la pantalla de inversión con fondo calmo */
+    body[data-tema="marca"][data-calma][data-slide="12"] .stage-bg { background: radial-gradient(circle at 15% 15%, #fff6dc 0%, #fdf3df 55%, #e6f4f6 100%); }
+    body[data-tema="marca"][data-calma][data-slide="12"] .orb.o1 { background: #fcc80d; opacity: 0.28; }
+    body[data-tema="marca"][data-calma][data-slide="12"] .orb.o2 { background: #16b3c4; opacity: 0.18; }
+    /* Sala: mismo tamaño de niño en las dos aulas, así se ve el espacio; el propio niño resaltado */
+    .avatars-stage.bionic-mode { gap: 26px; }
+    .avatars-stage.bionic-mode .avatar-dot { width: 30px; height: 30px; font-size: 16px; box-shadow: 0 6px 14px rgba(245, 165, 33, 0.22); border-width: 2px; }
+    body[data-device="mobile"] .avatars-stage.bionic-mode .avatar-dot { width: 25px; height: 25px; font-size: 14px; }
+    body[data-device="mobile"] .avatars-stage.bionic-mode { gap: 22px; }
+    .avatar-dot.yo { background: #ff8a3d; box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #003849; }
+    .avatars-stage.bionic-mode .avatar-dot.yo { background: #ff8a3d; border-color: #ffffff; box-shadow: 0 0 0 3px #003849, 0 6px 14px rgba(0, 56, 73, 0.25); }
     body[data-tema="marca"] {
       --sky-brand: #d9481a;
       --sky-soft: #fff0cf;
@@ -5320,17 +5338,23 @@ window.Flynn = (() => {
       (function () {
         var btn = document.getElementById('btnTema');
         var lbl = btn ? btn.querySelector('.btn-lbl-long') : null;
+        var NOMBRES = { clasico: 'Clásico', marca: 'Marca', marca2: 'Marca · precios claros' };
+        var actual = 'clasico';
         function poner(t) {
-          if (t === 'marca') document.body.setAttribute('data-tema', 'marca');
-          else document.body.removeAttribute('data-tema');
-          if (lbl) lbl.textContent = ' Tema: ' + (t === 'marca' ? 'Marca' : 'Clásico');
-          try { localStorage.setItem('bm_tema', t === 'marca' ? 'marca' : 'clasico'); } catch (e) {}
+          if (!NOMBRES[t]) t = 'clasico';
+          actual = t;
+          if (t === 'clasico') document.body.removeAttribute('data-tema');
+          else document.body.setAttribute('data-tema', 'marca');
+          if (t === 'marca2') document.body.setAttribute('data-calma', '1');
+          else document.body.removeAttribute('data-calma');
+          if (lbl) lbl.textContent = ' Tema: ' + NOMBRES[t];
+          try { localStorage.setItem('bm_tema', t); } catch (e) {}
         }
         var guardado = 'clasico';
         try { guardado = localStorage.getItem('bm_tema') || 'clasico'; } catch (e) {}
         poner(guardado);
         if (btn) btn.addEventListener('click', function () {
-          poner(document.body.getAttribute('data-tema') === 'marca' ? 'clasico' : 'marca');
+          poner(actual === 'clasico' ? 'marca' : (actual === 'marca' ? 'marca2' : 'clasico'));
         });
       })();
 
@@ -6391,19 +6415,25 @@ window.Flynn = (() => {
       }
 
       function renderRoom(mode) {
-        avatarsStage.innerHTML = '';
         var isBionic = mode === 'bionic';
+        if (isBionic && !avatarsStage.classList.contains('bionic-mode') && avatarsStage.offsetHeight) {
+          window.__BM.roomAlto = avatarsStage.offsetHeight;
+        }
+        avatarsStage.innerHTML = '';
         window.__BM.roomBionic = isBionic;
         if (isBionic) window.__BM.flynnBoost.room = 0.9;
         avatarsStage.classList.toggle('bionic-mode', isBionic);
         btnSchool.classList.toggle('active', !isBionic);
         btnBionic.classList.toggle('active', isBionic);
         var count = isBionic ? 6 : 35;
+        var yo = isBionic ? 2 : 17;
+        if (isBionic && window.__BM.roomAlto) avatarsStage.style.minHeight = window.__BM.roomAlto + 'px';
+        else avatarsStage.style.minHeight = '';
         for (var i = 0; i < count; i++) {
           var el = document.createElement('div');
-          el.className = 'avatar-dot';
+          el.className = 'avatar-dot' + (i === yo ? ' yo' : '');
           el.style.animationDelay = (i * 0.025) + 's';
-          el.innerHTML = kidSvg(isBionic ? kidColors[i % kidColors.length] : '#64748B');
+          el.innerHTML = kidSvg(i === yo ? '#ffffff' : (isBionic ? kidColors[i % kidColors.length] : '#64748B'));
           avatarsStage.appendChild(el);
         }
         roomMsg.textContent = isBionic
