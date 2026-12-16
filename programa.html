@@ -5769,7 +5769,9 @@ window.Flynn = (() => {
       // idemLead: el lead del idem (volver a vincular el MISMO lead tras un corte conserva el idem: si el
       // CRM llegó a guardar, el reintento no duplica). cerrado: esta carga de la página ya guardó un cierre
       // (una presentación por carga: la siguiente se empieza recargando, sin los datos ni las fotos de esta).
-      var Crm = { token: '', ejecutivo: '', lead: null, enviando: false, idem: '', idemLead: '', cerrado: false };
+      // promoDec: lo que contestó el asesor a «¿es de la promoción?» para UN plan y UN monto (firma); promoPregunta:
+      // la pregunta a la vista (Navidad 2026). Las dos se olvidan al cambiar de lead o de sesión.
+      var Crm = { token: '', ejecutivo: '', lead: null, enviando: false, idem: '', idemLead: '', cerrado: false, promoDec: null, promoPregunta: null };
       var CRM_BOTON_NUEVA = '<button type="button" class="lead-find-btn" data-nueva-presentacion style="margin-top:8px">🔄 Nueva presentación</button> <span style="font-weight:600">(vuelve a empezar, sin los datos de esta)</span>';
       document.addEventListener('click', function (e) {
         var b = e.target && e.target.closest ? e.target.closest('[data-nueva-presentacion]') : null;
@@ -5794,7 +5796,7 @@ window.Flynn = (() => {
         try { localStorage.setItem(CRM_TOKEN_KEY, Crm.token); localStorage.setItem(CRM_QUIEN_KEY, Crm.ejecutivo); } catch (e) {}
       }
       function crmOlvidarSesion() {
-        Crm.token = ''; Crm.ejecutivo = ''; Crm.lead = null; Crm.idem = ''; Crm.idemLead = '';
+        Crm.token = ''; Crm.ejecutivo = ''; Crm.lead = null; Crm.idem = ''; Crm.idemLead = ''; Crm.promoDec = null; Crm.promoPregunta = null;
         try { localStorage.removeItem(CRM_TOKEN_KEY); localStorage.removeItem(CRM_QUIEN_KEY); } catch (e) {}
       }
       function crmSesionCaida(r) {
@@ -5813,6 +5815,7 @@ window.Flynn = (() => {
         var a = document.getElementById('execCalEcon'); if (a) a.checked = false;
         var b = document.getElementById('execCalCult'); if (b) b.checked = false;
         var g = document.getElementById('execSeguimiento'); if (g) g.value = '';
+        Crm.promoDec = null; Crm.promoPregunta = null;
         // El resultado del cierre ANTERIOR no queda a la vista con otro lead vinculado.
         var dn = document.getElementById('execDoneBox'); if (dn) dn.classList.remove('show');
       }
@@ -6803,12 +6806,14 @@ window.Flynn = (() => {
         btnExecFullInsc.addEventListener('click', function () {
           var plan = getCurrentExecPlanNumbers();
           if (execMontoHoy) execMontoHoy.value = String(plan.insc);
+          if (execDoneBox) execDoneBox.classList.remove('show');
           syncExecZone();
         });
       }
       if (btnExecZero) {
         btnExecZero.addEventListener('click', function () {
           if (execMontoHoy) execMontoHoy.value = '0';
+          if (execDoneBox) execDoneBox.classList.remove('show');
           syncExecZone();
         });
       }
@@ -6863,6 +6868,74 @@ window.Flynn = (() => {
           return crmComprimir(crmFotoInput(f[0]).files[0]).then(function (x) { out[f[1]] = x; });
         })).then(function () { return out; });
       }
+      // 🎄 PROMOCIONES (Navidad 2026, 15-dic-2026). La página NO conoce las promociones ni sus montos (muestra los
+      // precios normales): las reconoce el CRM por el monto. Con un ABONO la página pide el próximo seguimiento
+      // ANTES de mandar, así que primero consulta («promoConsulta», solo lee) y, si es de una promoción abierta,
+      // pregunta. «Sí» manda «promo» (queda MATRÍCULA, sin seguimiento); «No» manda «promoNo» (ABONO de siempre).
+      // La respuesta vale para ESE plan, estudiantes y monto (la firma): si cambian, se consulta de nuevo.
+      // Si el registro igual contesta «promo_pregunta» (se abrió en el medio), se muestra la misma pregunta.
+      function crmFirma(snap) { return snap.plan.key + '|' + snap.plan.count + '|' + snap.monto; }
+      function crmPreguntarPromo(firma, promo, resumen) {
+        var esc = window.__BM.escHtml;
+        var nombre = String(promo.nombre || 'la promoción');
+        Crm.promoPregunta = { firma: firma, clave: String(promo.clave), nombre: nombre, token: Crm.token, lead: Crm.lead ? Crm.lead.id : '' };
+        crmMostrarCierre(resumen + '<br>🎄 <strong>Este monto corresponde a la promoción ' + esc(nombre) + '.</strong> ¿Se registra como matrícula de esa promoción? Todavía no se guardó nada.'
+          + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">'
+          + '<button type="button" class="lead-find-btn" data-promo-si>✅ Sí, ' + esc(nombre) + '</button>'
+          + '<button type="button" class="lead-find-btn" data-promo-no>No, venta normal</button></div>');
+      }
+      function crmConsultarPromo(snap, firma, resumen) {
+        var esc = window.__BM.escHtml;
+        Crm.enviando = true;
+        var textoBtn = btnExecConfirm.textContent;
+        btnExecConfirm.disabled = true;
+        btnExecConfirm.textContent = 'Revisando en el CRM…';
+        crmMostrarCierre(resumen + '<br>⏳ Revisando en el CRM…');
+        var seguir = false;
+        // Lo que tiene que seguir igual cuando vuelva la respuesta (revisión de Gemini 4 Hydrogen, 16-dic-2026):
+        // si cambió algo, la respuesta no vale y NUNCA se guarda sola.
+        var tok = Crm.token, leadId = Crm.lead ? Crm.lead.id : '';
+        function mismoCierre() { return Crm.token === tok && (Crm.lead ? Crm.lead.id : '') === leadId; }
+        function vigente() { return mismoCierre() && !Crm.cerrado && !!(execOverlay && execOverlay.classList.contains('open')) && crmFirma(syncExecZone()) === firma; }
+        crmPost({ accion: 'promoConsulta', token: Crm.token, plan: { tipo: snap.plan.key, numUsuarios: snap.plan.count, montoPagado: snap.monto } }, 2)
+          .then(function (r) {
+            if (!vigente()) {
+              // Con otro lead u otra sesión, la caja ya es de ese cierre: no se toca nada.
+              if (mismoCierre() && !Crm.cerrado) crmMostrarCierre(CRM_CAMBIO_EN_VUELO);
+              return;
+            }
+            if (crmSesionCaida(r)) { crmMostrarCierre(resumen + '<br>⚠️ Su sesión del CRM venció y no se guardó nada: entre de nuevo en «Guardar en el CRM», busque otra vez el lead y vuelva a tocar «Confirmar cierre».'); return; }
+            if (r && r.ok && r.promo && r.promo.clave) { crmPreguntarPromo(firma, r.promo, resumen); return; }
+            if (r && r.ok === false && r.motivo) { crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó:</strong> ' + esc(r.message || 'el CRM no respondió bien.')); return; }
+            // Sin promoción, o un CRM que todavía no tiene la consulta: el cierre de siempre. Si igual fuera
+            // de una promoción, la pregunta la hace el registro.
+            Crm.promoDec = { firma: firma, clave: '', nombre: '', no: false };
+            seguir = true;
+          })
+          .catch(function () { if (!mismoCierre()) return; crmMostrarCierre(resumen + '<br>⚠️ No se pudo conectar con el CRM. Revise el internet y vuelva a tocar «Confirmar cierre»: no se guardó nada.'); })
+          .then(function () {
+            Crm.enviando = false;
+            btnExecConfirm.disabled = false;
+            btnExecConfirm.textContent = textoBtn;
+            if (seguir) btnExecConfirm.click();
+          });
+      }
+      var CRM_CAMBIO_EN_VUELO = '⚠️ <strong>El plan, el monto o el lead cambiaron mientras se revisaba.</strong> No se guardó nada: revise los datos y vuelva a tocar «Confirmar cierre».';
+      document.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('[data-promo-si],[data-promo-no]') : null;
+        if (!b || !Crm.promoPregunta || Crm.enviando || Crm.cerrado || !btnExecConfirm) return;
+        var preg = Crm.promoPregunta;
+        Crm.promoPregunta = null;
+        // Si el plan o el monto cambiaron con la pregunta a la vista, la respuesta no vale.
+        // Nunca se toca «Confirmar cierre» solo: el monto nuevo puede ser una MATRÍCULA o un COD, que se guardan sin
+        // más preguntas (revisión de Gemini 4 Hydrogen, 16-dic-2026).
+        var otroCierre = preg.token !== Crm.token || preg.lead !== (Crm.lead ? Crm.lead.id : '');
+        if (otroCierre || crmFirma(syncExecZone()) !== preg.firma) { Crm.promoDec = null; crmMostrarCierre(CRM_CAMBIO_EN_VUELO.replace('mientras se revisaba', 'con la pregunta a la vista')); return; }
+        Crm.promoDec = b.hasAttribute('data-promo-si')
+          ? { firma: preg.firma, clave: preg.clave, nombre: preg.nombre, no: false }
+          : { firma: preg.firma, clave: '', nombre: '', no: true };
+        btnExecConfirm.click();
+      });
       if (btnExecConfirm) {
         btnExecConfirm.addEventListener('click', function () {
           if (Crm.enviando) return;
@@ -6878,10 +6951,20 @@ window.Flynn = (() => {
           if (!CRM_API) { crmMostrarCierre(resumen + '<br>⚠️ Esta copia no está conectada al CRM: registre la matrícula en el CRM.'); return; }
           if (!Crm.token) { crmPintar(); crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> entre con su usuario del CRM en «Guardar en el CRM».'); return; }
           if (!Crm.lead) { crmPintar(); crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> busque el lead por su teléfono en «Guardar en el CRM».'); return; }
+          // 🎄 Un ABONO puede ser la inscripción de una promoción: se consulta ANTES de pedir el seguimiento.
+          var firma = crmFirma(snap);
+          var dec = (Crm.promoDec && Crm.promoDec.firma === firma) ? Crm.promoDec : null;
+          if (!dec && snap.res.code === 'ABONO') { crmConsultarPromo(snap, firma, resumen); return; }
+          var promoClave = dec && dec.clave ? dec.clave : '';
+          if (promoClave) {
+            resumen = '✅ <strong>Cierre:</strong> MATRÍCULA · ' + esc(dec.nombre) + ' · Recibido hoy: <strong>' + fmtBs(snap.monto) + '</strong>'
+              + ' por ' + (execFormaPago ? execFormaPago.value : 'QR');
+          }
+          var esMat = snap.res.code === 'MATRICULA' || !!promoClave;
           // Con COD o ABONO, la fecha del próximo seguimiento es obligatoria (como en «Correcto» del CRM).
           var segIn = document.getElementById('execSeguimiento');
-          var seguimiento = snap.res.code === 'MATRICULA' ? '' : (segIn ? segIn.value : '');
-          if (snap.res.code !== 'MATRICULA' && !(seguimiento && new Date(seguimiento) > new Date())) {
+          var seguimiento = esMat ? '' : (segIn ? segIn.value : '');
+          if (!esMat && !(seguimiento && new Date(seguimiento) > new Date())) {
             crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó en el CRM:</strong> con ' + snap.res.code + ' ponga la fecha del <strong>próximo seguimiento</strong> (de ahora en adelante).');
             if (segIn) segIn.focus();
             return;
@@ -6892,19 +6975,27 @@ window.Flynn = (() => {
           btnExecConfirm.textContent = 'Guardando en el CRM…';
           if (!Crm.idem) { Crm.idem = crmNuevoIdem(); Crm.idemLead = Crm.lead.id; }
           var lead = Crm.lead;
+          var tokReg = Crm.token, leadReg = lead.id;
           crmMostrarCierre(resumen + '<br>⏳ Guardando en el CRM…');
           crmLeerFotos().then(function (fotos) {
             var f = crmLeerFormulario(snap.plan.count);
             var crono = (typeof window.__BM.cronoDatos === 'function') ? window.__BM.cronoDatos() : null;
-            return crmPost({
+            var cuerpo = {
               accion: 'registrar', token: Crm.token, idem: Crm.idem, seguimiento: seguimiento || null, lead: { row: lead.row, id: lead.id },
               plan: { tipo: snap.plan.key, numUsuarios: snap.plan.count, montoPagado: snap.monto, formaPago: execFormaPago ? execFormaPago.value : 'QR' },
               modalidad: crmValor('execModalidad') || 'Videollamada',
               calidad: { econ: !!(document.getElementById('execCalEcon') || {}).checked, cult: !!(document.getElementById('execCalCult') || {}).checked },
               titular: f.titular, usuario: f.usuario, segundoUsuario: f.segundoUsuario, refs: f.refs,
               fotos: fotos, tiempos: crono
-            }, 2).then(function (r) {
+            };
+            if (promoClave) cuerpo.promo = promoClave;
+            else if (dec && dec.no) cuerpo.promoNo = true;
+            return crmPost(cuerpo, 2).then(function (r) {
               if (crmSesionCaida(r)) { crmMostrarCierre(resumen + '<br>⚠️ Su sesión del CRM venció y no se guardó nada: entre de nuevo en «Guardar en el CRM», busque otra vez el lead y vuelva a tocar «Confirmar cierre».'); return; }
+              // La promoción se abrió entre la consulta y el registro: la misma pregunta (el idem se conserva).
+              if (r && r.motivo === 'promo_pregunta' && r.promo && r.promo.clave) { Crm.promoDec = null; if (Crm.token === tokReg && (Crm.lead ? Crm.lead.id : '') === leadReg) crmPreguntarPromo(firma, r.promo, resumen); return; }
+              // Se cerró, o el monto ya no es el de la promoción: la próxima vez se vuelve a consultar.
+              if (r && r.motivo === 'promo_monto') Crm.promoDec = null;
               if (!r || !r.ok) { crmMostrarCierre(resumen + '<br>⚠️ <strong>No se guardó:</strong> ' + esc((r && r.message) || 'el CRM no respondió bien.')); return; }
               var pl = r.plan || {};
               var av = (r.avisos || []).map(function (a) { return '<br>⚠️ ' + esc(a); }).join('');
