@@ -1150,7 +1150,7 @@ var Pozo = (function () {
   }
 
   function chip(tipo) {
-    return '<span class="chip ' + (tipo === 'matricula' ? 'chip-verde' : 'chip-ambar') + '">' +
+    return '<span class="chip ' + (tipo === 'matricula' ? 'chip-mat' : 'chip-abono') + '">' +
       (tipo === 'matricula' ? 'Matrícula' : 'Abono') + '</span>';
   }
 
@@ -4508,7 +4508,7 @@ var Equipo = (function () {
       return '<div class="pozo-tarjeta eq-prod-it">' +
         '<div class="pt-cab">' + UI.avatar(it.foto, it.asesor, 'avatar-mini') +
           '<span class="eq-nom">' + UI.esc(it.asesor) + '</span>' +
-          '<span class="chip ' + (abono ? 'chip-ambar' : 'chip-verde') + '">' + (abono ? 'Abono' : 'Matrícula') + '</span>' +
+          '<span class="chip ' + (abono ? 'chip-abono' : 'chip-mat') + '">' + (abono ? 'Abono' : 'Matrícula') + '</span>' +
           (it.adicional ? '<span class="chip">Otro estudiante</span>' : '') +
         '</div>' +
         (function () {

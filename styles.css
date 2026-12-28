@@ -267,6 +267,9 @@ input::placeholder { color: var(--txt-mute); }
 /* Sin esto, "SIN ABRIR" se parte en dos renglones dentro de la tarjeta de sala y
    cada tarjeta queda de un alto distinto. */
 .chip { white-space: nowrap; flex: none; }
+/* El código de colores de las etapas (el del CRM), igual en los dos temas. */
+.chip-mat   { background: #FDE047; border-color: #EAC61A; color: #0F172A; }
+.chip-abono { background: #FDBA74; border-color: #F59E4B; color: #0F172A; }
 .chip-verde { background: var(--verde-soft); border-color: rgba(16, 185, 129, 0.34); color: var(--txt-verde); }
 .chip-azul  { background: var(--azul-soft);  border-color: rgba(59, 130, 246, 0.34); color: var(--txt-azul); }
 .chip-ambar { background: var(--ambar-soft); border-color: rgba(245, 158, 11, 0.34); color: var(--txt-ambar); }
@@ -1083,7 +1086,7 @@ main { flex: 1; padding: clamp(16px, 3vw, 30px); max-width: 1420px; width: 100%;
 /* El abono, más sobrio: la matrícula tiene que seguir siendo el clímax. */
 .tarjeta-destape.es-abono {
   max-width: 980px;
-  border-color: #CBD5E1;
+  border-color: #F59E4B;
   box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
 }
 @keyframes entrar-tarjeta {
@@ -1097,11 +1100,11 @@ main { flex: 1; padding: clamp(16px, 3vw, 30px); max-width: 1420px; width: 100%;
   position: relative;
   padding: 10px;
   border-radius: 50%;
-  background: linear-gradient(45deg, #F59E0B, #FBBF24, #FDE047);
+  background: linear-gradient(45deg, #EAC61A, #FACC15, #FDE047);
   box-shadow: 0 20px 40px rgba(245, 158, 11, 0.30);
   margin-bottom: 14px;
 }
-.es-abono .td-foto { background: #E2E8F0; box-shadow: 0 16px 30px rgba(148, 163, 184, 0.35); }
+.es-abono .td-foto { background: #FDBA74; box-shadow: 0 16px 30px rgba(245, 158, 75, 0.28); }
 .avatar.avatar-td {   /* `.avatar` (34 px) va más abajo en el archivo: sin la doble clase gana ella */
   width: clamp(168px, 20vw, 250px); height: clamp(168px, 20vw, 250px);
   font-size: clamp(48px, 6vw, 78px);
@@ -1144,10 +1147,10 @@ main { flex: 1; padding: clamp(16px, 3vw, 30px); max-width: 1420px; width: 100%;
   border-radius: 16px;
   font: 800 clamp(22px, 2.6vw, 32px)/1 var(--font-display);
   letter-spacing: 0.06em;
-  background: #D1FAE5; color: #065F46;
-  border: 2px solid #34D399;
+  background: #FDE047; color: #0F172A;
+  border: 2px solid #EAC61A;
 }
-.es-abono .td-tipo { background: #F1F5F9; color: #1E293B; border: 1px solid #CBD5E1; }
+.es-abono .td-tipo { background: #FDBA74; border: 1px solid #F59E4B; }
 /* La hora es decorativa (pedida por el dueño): chica y en segundo plano. */
 .td-hora {
   display: inline-flex; align-items: center; gap: 6px;
