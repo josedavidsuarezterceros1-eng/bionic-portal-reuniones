@@ -817,7 +817,7 @@ var Tema = (function () {
 
   return {
     actual: actual,
-    alternar: function () { poner(actual() === 'dark' ? 'light' : 'dark'); }
+    alternar: function () { poner(actual() === 'dark' ? 'light' : 'dark'); Ruleta.tema(); }
   };
 })();
 
@@ -3461,7 +3461,8 @@ var Pantalla = (function () {
   function alCambiar() {
     var el = elemento();
     // El icono lo alterna el CSS con `:fullscreen`: no hay estado que sincronizar.
-    if (activa() && el) {
+    // Solo si lo maximizado es la SALA: la ruleta también tiene pantalla completa.
+    if (el && document.fullscreenElement === el) {
       mudar(el);
       ponerPanel(true);
     } else {
@@ -7431,6 +7432,52 @@ var Calendario = (function () {
 
 
 /* ══════════════════════════════════════════════════════════════════════════
+   Ruleta de la Fortuna (dic 2026) — de Coordinador para arriba
+
+   Es una página aparte (ruleta/ruleta.html) en un marco del mismo sitio: su CSS y su
+   código no se mezclan con los del Portal. Listas, participantes e historial viven en el
+   navegador de cada uno; el servidor no se entera.
+
+   ⚠️ El permiso es solo de PANTALLA: el sitio es público y quien tenga la dirección del
+   archivo lo abre. Por eso la ruleta no puede llevar nada confidencial.
+   ══════════════════════════════════════════════════════════════════════════ */
+var Ruleta = (function () {
+  var NIVEL_MAX = 8;   // COORDINADOR. 🔴 La escala va al revés: 1 es PRESIDENTE.
+
+  /** Falla CERRADO: 0, vacío o cualquier cosa que no sea un número de 1 a 8 es «no». */
+  function puede(u) {
+    var n = u ? u.nivel : null;
+    return typeof n === 'number' && n >= 1 && n <= NIVEL_MAX;
+  }
+
+  function marco() { return UI.id('vista-ruleta').querySelector('iframe'); }
+
+  function activar() {
+    if (marco()) return;
+    var f = document.createElement('iframe');
+    f.title = 'Ruleta de la Fortuna';
+    f.setAttribute('allow', 'fullscreen; autoplay');
+    f.src = 'ruleta/ruleta.html';
+    f.onload = tema;   // por si el tema cambió mientras bajaba
+    UI.id('vista-ruleta').appendChild(f);
+  }
+
+  function tema() {
+    var f = marco();
+    try { f.contentWindow.ruletaTema(Tema.actual()); } catch (e) {}   // sin abrir, o bajando
+  }
+
+  /** Al salir: el que entre después en esta pestaña arranca sin el marco del anterior. */
+  function limpiar() {
+    var f = marco();
+    if (f) f.parentNode.removeChild(f);
+  }
+
+  return { puede: puede, activar: activar, tema: tema, limpiar: limpiar };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
    App — router y arranque
    ══════════════════════════════════════════════════════════════════════════ */
 var App = (function () {
@@ -7447,6 +7494,7 @@ var App = (function () {
     // El editor es de quien administra una filial. Esto es solo navegación: cada
     // acción del editor se controla de nuevo en el servidor.
     if (nombre === 'reuniones' && !(Sesion.usuario && Sesion.usuario.puedeAdministrar)) nombre = 'dashboard';
+    if (nombre === 'ruleta' && !Ruleta.puede(Sesion.usuario)) nombre = 'dashboard';
 
     if (vista === 'dashboard') Dashboard.desactivar();
     if (vista === 'sala' && nombre !== 'sala') Sala.salir();
@@ -7455,13 +7503,15 @@ var App = (function () {
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
       t.classList.toggle('activo', t.getAttribute('data-vista') === nombre);
     });
-    ['dashboard', 'sala', 'asistencia', 'reuniones', 'config'].forEach(function (v) {
+    ['dashboard', 'sala', 'asistencia', 'reuniones', 'ruleta', 'config'].forEach(function (v) {
       UI.mostrar(UI.id('vista-' + v), v === nombre);
     });
 
     if (nombre === 'dashboard') Dashboard.activar();
     if (nombre === 'asistencia') Asistencia.cargar();
     if (nombre === 'config') Config.activar();
+    document.body.classList.toggle('en-ruleta', nombre === 'ruleta');
+    if (nombre === 'ruleta') Ruleta.activar();
     if (nombre === 'reuniones') { Reuniones.activar(); Calendario.activar(); }
   }
 
@@ -7508,6 +7558,9 @@ var App = (function () {
     Licencias.limpiar();
     Cancion.limpiar();
     Calendario.limpiar();
+    Ruleta.limpiar();
+    UI.mostrar(UI.id('tabReuniones'), false);   // «Configurar» muestra la barra también sin sesión
+    UI.mostrar(UI.id('tabRuleta'), false);
     UI.mostrar(UI.id('app'), false);
     UI.mostrar(UI.id('login'), true);
     UI.mostrar(UI.id('loginEntrando'), false);
@@ -7544,6 +7597,8 @@ var App = (function () {
     UI.id('uNombre').textContent = usuario.nombre;
     UI.id('uCargo').textContent = usuario.cargo || '—';
     UI.mostrar(UI.id('tabReuniones'), !!usuario.puedeAdministrar);
+    UI.mostrar(UI.id('tabRuleta'), Ruleta.puede(usuario));
+    Ruleta.limpiar();
     aplicarIngreso(ingreso);
     Licencias.limpiar();
     Licencias.mostrarAviso(licPendientes);

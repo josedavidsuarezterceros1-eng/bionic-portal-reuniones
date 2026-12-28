@@ -435,6 +435,12 @@ html[data-arranque="sesion"] #loginEntrando { display: flex !important; }
 
 main { flex: 1; padding: clamp(16px, 3vw, 30px); max-width: 1420px; width: 100%; margin: 0 auto; }
 
+/* La ruleta ocupa todo lo que queda debajo de la barra y se desplaza adentro de su marco. */
+body.en-ruleta #app { height: 100vh; height: 100dvh; }
+body.en-ruleta main { display: flex; min-height: 420px; max-width: none; padding: 0; }
+#vista-ruleta { flex: 1; min-width: 0; display: flex; }
+#vista-ruleta iframe { flex: 1; min-width: 0; border: 0; display: block; }
+
 .vista { animation: aparecer var(--t-medio) both; }
 @keyframes aparecer { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 

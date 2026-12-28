@@ -1,0 +1,3406 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruleta de la Fortuna — Dinámicas de Equipo</title>
+  <style>
+    :root {
+      /* Tema Claro predeterminado (armonizado con Flynn) */
+      --bg-1: #f4f8fd;
+      --bg-2: #e6f0fa;
+      --glow-a: rgba(1, 124, 194, 0.14);
+      --glow-b: rgba(245, 158, 11, 0.13);
+      --surface: rgba(255, 255, 255, 0.82);
+      --surface-strong: rgba(255, 255, 255, 0.92);
+      --surface-soft: rgba(15, 23, 42, 0.04);
+      --input-bg: #f8fafc;
+      --border: rgba(15, 23, 42, 0.11);
+      --border-hover: rgba(1, 124, 194, 0.32);
+      --text: #0f172a;
+      --muted: #475569;
+      --title-from: #0f172a;
+      --title-to: #0369a1;
+      --gold-1: #b45309;
+      --gold-2: #f59e0b;
+      --gold-3: #b45309;
+      --accent: #017cc2;
+      --danger: #dc2626;
+      --ok: #059669;
+      --card-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
+      --wheel-shadow: rgba(15, 23, 42, 0.24);
+      --modal-bg-1: #ffffff;
+      --modal-bg-2: #f1f7fd;
+      --scroll-thumb: rgba(15, 23, 42, 0.2);
+    }
+
+    body.theme-dark {
+      --bg-1: #0b1020;
+      --bg-2: #141c38;
+      --glow-a: rgba(56, 189, 248, 0.16);
+      --glow-b: rgba(245, 158, 11, 0.15);
+      --surface: rgba(255, 255, 255, 0.06);
+      --surface-strong: rgba(15, 23, 42, 0.78);
+      --surface-soft: rgba(255, 255, 255, 0.05);
+      --input-bg: rgba(15, 23, 42, 0.75);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-hover: rgba(255, 255, 255, 0.24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --title-from: #ffffff;
+      --title-to: #cbd5e1;
+      --gold-1: #fde68a;
+      --gold-2: #f59e0b;
+      --gold-3: #b45309;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --ok: #34d399;
+      --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
+      --wheel-shadow: rgba(0, 0, 0, 0.52);
+      --modal-bg-1: #162040;
+      --modal-bg-2: #0f172a;
+      --scroll-thumb: rgba(255, 255, 255, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 22% 18%, var(--glow-a), transparent 44%),
+        radial-gradient(circle at 82% 82%, var(--glow-b), transparent 44%),
+        linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 18px 20px;
+      overflow-x: hidden;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* ================= BARRA SUPERIOR ================= */
+    .topbar {
+      width: 100%;
+      max-width: 1200px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      z-index: 5;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(1, 124, 194, 0.1);
+      border: 1px solid rgba(1, 124, 194, 0.26);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    body.theme-dark .badge {
+      color: var(--gold-1);
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(253, 230, 138, 0.28);
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 4px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .mode-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 16px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .mode-tab:hover {
+      color: var(--text);
+    }
+
+    .mode-tab.active {
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #0f172a;
+    }
+
+    .tab-pill {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-ghost {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .btn-ghost:hover {
+      background: var(--surface-strong);
+      border-color: var(--border-hover);
+    }
+
+    /* ================= CONTENEDOR PRINCIPAL ================= */
+    .workspace {
+      width: 100%;
+      max-width: 1200px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 355px;
+      gap: 24px;
+      align-items: start;
+      transition: grid-template-columns 0.35s ease;
+    }
+
+    .workspace.lists-hidden {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .workspace.lists-hidden .lists-panel {
+      display: none;
+    }
+
+    /* En modo Participantes, la columna izquierda se vuelve compacta y la derecha muestra el tablero grande */
+    .workspace.view-participants {
+      grid-template-columns: 310px minmax(0, 1fr);
+      align-items: start;
+    }
+
+    .workspace.view-participants .lists-panel {
+      display: none;
+    }
+
+    .workspace.view-wheel .participants-board {
+      display: none;
+    }
+
+    /* En modo giro enfocado: la ruleta toma el protagonismo total */
+    body.focus-spin .lists-panel {
+      opacity: 0.22;
+      pointer-events: none;
+      transform: scale(0.98);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    /* ================= COLUMNA RULETA ================= */
+    .wheel-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      user-select: none;
+      transition: all 0.35s ease;
+      padding-left: 58px;
+    }
+
+    .workspace.lists-hidden .wheel-column,
+    .workspace.view-participants .wheel-column {
+      padding-left: 0;
+    }
+
+    .workspace.view-participants .wheel-column {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px 16px;
+      position: sticky;
+      top: 18px;
+    }
+
+    .wheel-header {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    h1 {
+      font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(180deg, var(--title-from) 20%, var(--title-to) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      transition: font-size 0.3s ease;
+    }
+
+    .workspace.view-participants h1 {
+      font-size: 1.15rem;
+    }
+
+    .active-list-subtitle {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .active-list-subtitle strong {
+      color: var(--gold-1);
+      font-weight: 700;
+    }
+
+    /* Tarjeta de participante en turno (sobre la ruleta) */
+    .turn-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      max-width: 410px;
+      padding: 7px 12px;
+      border-radius: 15px;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      box-shadow: var(--card-shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .workspace.view-participants .turn-banner {
+      padding: 8px 10px;
+    }
+
+    .turn-info {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid rgba(253, 230, 138, 0.65);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1rem;
+      color: #ffffff;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      overflow: hidden;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .turn-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .turn-kicker {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .turn-name {
+      font-size: 1rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .turn-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-mini {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-mini:hover:not(:disabled) {
+      background: rgba(1, 124, 194, 0.14);
+      border-color: var(--border-hover);
+    }
+
+    .btn-mini:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Escenario combinado: Ruleta centrada + Flynn anclado a su izquierda + pedestal */
+    .wheel-arena {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 18px;
+    }
+
+    .stage-floor {
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      transform: translateX(-56%);
+      width: 126%;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.22) 0%, rgba(15, 23, 42, 0.45) 55%, transparent 75%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .workspace.view-participants .stage-floor,
+    .workspace.view-participants .wheel-stand {
+      display: none;
+    }
+
+    .wheel-stand {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 146px;
+      height: 30px;
+      background: linear-gradient(180deg, #b45309 0%, #78350f 45%, #451a03 100%);
+      border: 2px solid rgba(253, 230, 138, 0.45);
+      border-radius: 14px 14px 20px 20px;
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .flynn-host {
+      position: absolute;
+      left: -178px;
+      bottom: 2px;
+      z-index: 8;
+      width: 215px;
+      height: 325px;
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.25s ease;
+    }
+
+    .flynn-host:hover {
+      transform: scale(1.03);
+    }
+
+    #flynn-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 12px 14px var(--wheel-shadow));
+    }
+
+    .workspace.view-participants .flynn-host,
+    .workspace.view-participants .host-picker {
+      display: none;
+    }
+
+    /* Selector compacto de presentador (debajo del personaje, sin robar altura) */
+    .host-picker {
+      position: absolute;
+      left: -178px;
+      bottom: -24px;
+      width: 215px;
+      z-index: 9;
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .host-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-strong);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .host-pill:hover {
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .host-pill.active {
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      border-color: rgba(180, 83, 9, 0.35);
+      color: #0f172a;
+    }
+
+    /* Escenario de los 3 personajes festejando dentro del modal ganador */
+    .trio-stage {
+      width: 100%;
+      max-width: 380px;
+      height: 146px;
+      margin: 2px 0 -4px;
+      position: relative;
+    }
+
+    #celebration-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Escenario de la ruleta (proporcionada para entrar completa en pantalla) */
+    .wheel-stage {
+      position: relative;
+      z-index: 2;
+      width: clamp(320px, 50vh, 415px);
+      aspect-ratio: 1 / 1;
+      display: grid;
+      place-items: center;
+      margin-top: 2px;
+      transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s ease;
+    }
+
+    body.focus-spin .wheel-stage {
+      transform: scale(1.03);
+    }
+
+    .workspace.view-participants .wheel-stage {
+      width: 240px;
+      cursor: pointer;
+    }
+
+    .wheel-glow {
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, rgba(56, 189, 248, 0.1) 52%, transparent 72%);
+      filter: blur(18px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+      pointer-events: none;
+    }
+
+    .wheel-stage.spinning .wheel-glow {
+      opacity: 1;
+      transform: scale(1.07);
+    }
+
+    #wheel-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 18px 28px var(--wheel-shadow));
+    }
+
+    .pointer-wrap {
+      position: absolute;
+      top: -16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+      pointer-events: none;
+    }
+
+    .workspace.view-participants .pointer-wrap {
+      top: -10px;
+    }
+
+    .pointer {
+      width: 44px;
+      height: 54px;
+      transform-origin: 50% 10px;
+      transition: transform 0.06s ease-out;
+    }
+
+    .workspace.view-participants .pointer {
+      width: 28px;
+      height: 34px;
+    }
+
+    .center-hub {
+      position: absolute;
+      z-index: 5;
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      border: 4px solid #fef3c7;
+      background: radial-gradient(circle at 32% 28%, #fde68a, #f59e0b 58%, #b45309 100%);
+      color: #1e1b4b;
+      font-weight: 900;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow:
+        0 10px 22px rgba(0, 0, 0, 0.45),
+        inset 0 2px 4px rgba(255, 255, 255, 0.7);
+      transition: transform 0.16s ease, filter 0.16s ease, width 0.3s ease, height 0.3s ease;
+      display: grid;
+      place-items: center;
+    }
+
+    .workspace.view-participants .center-hub {
+      width: 52px;
+      height: 52px;
+      font-size: 0.62rem;
+      border-width: 3px;
+    }
+
+    .center-hub:hover:not(:disabled) {
+      transform: scale(1.06);
+      filter: brightness(1.06);
+    }
+
+    .center-hub:disabled {
+      cursor: not-allowed;
+      filter: saturate(0.55) brightness(0.8);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    .btn-spin {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 34px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #fbbf24 100%);
+      box-shadow:
+        0 10px 24px rgba(245, 158, 11, 0.35),
+        inset 0 1px 1px rgba(255, 255, 255, 0.75);
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.2s ease;
+    }
+
+    .workspace.view-participants .btn-spin {
+      padding: 10px 22px;
+      font-size: 0.85rem;
+      width: 100%;
+    }
+
+    .btn-spin:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px rgba(245, 158, 11, 0.45);
+    }
+
+    .btn-spin:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .result-card {
+      width: 100%;
+      max-width: 440px;
+      min-height: 54px;
+      padding: 9px 18px;
+      border-radius: 15px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      text-align: center;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px 10px;
+      transition: border-color 0.3s ease, background 0.3s ease;
+    }
+
+    .workspace.view-participants .result-card {
+      display: none;
+    }
+
+    .result-card.has-winner {
+      border-color: rgba(253, 230, 138, 0.55);
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .result-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+    }
+
+    .result-value {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .result-card.has-winner .result-label {
+      color: var(--gold-1);
+    }
+
+    /* ================= PANEL DE LISTAS ================= */
+    .lists-panel {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px;
+      backdrop-filter: blur(14px);
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 1.02rem;
+      font-weight: 800;
+    }
+
+    .save-status {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ok);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Fuera del panel de listas: ahí no se veía en «Participantes» ni con las listas ocultas. */
+    .save-error {
+      width: 100%;
+      max-width: 720px;
+      margin: 8px 0;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: #b91c1c;
+      color: #fff;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .save-error[hidden] { display: none; }
+
+    .save-status.visible {
+      opacity: 1;
+    }
+
+    .saved-lists-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .saved-lists-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+
+    .btn-new-list {
+      appearance: none;
+      border: 1px solid rgba(1, 124, 194, 0.32);
+      background: rgba(1, 124, 194, 0.1);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-new-list:hover:not(:disabled) {
+      background: rgba(1, 124, 194, 0.18);
+    }
+
+    .lists-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 110px;
+      overflow-y: auto;
+    }
+
+    .list-chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .list-chip.active {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: var(--gold-1);
+    }
+
+    .list-chip-count {
+      font-size: 0.72rem;
+      opacity: 0.8;
+      background: rgba(15, 23, 42, 0.08);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    body.theme-dark .list-chip-count {
+      background: rgba(0, 0, 0, 0.25);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .name-row, .add-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .add-row {
+      margin-bottom: 10px;
+    }
+
+    .input-text {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .input-text:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-icon {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 0 11px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .btn-icon:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.16);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: var(--danger);
+    }
+
+    .options-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .btn-link {
+      appearance: none;
+      border: none;
+      background: none;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-add {
+      appearance: none;
+      border: none;
+      border-radius: 10px;
+      padding: 0 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #ffffff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 235px;
+      overflow-y: auto;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+
+    .items-list::-webkit-scrollbar,
+    .lists-chips::-webkit-scrollbar,
+    .history-list::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .items-list::-webkit-scrollbar-track,
+    .lists-chips::-webkit-scrollbar-track,
+    .history-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .items-list::-webkit-scrollbar-thumb,
+    .lists-chips::-webkit-scrollbar-thumb,
+    .history-list::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 999px;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 8px;
+    }
+
+    .item-color {
+      width: 22px;
+      height: 22px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .item-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 0.88rem;
+      font-family: inherit;
+      outline: none;
+      padding: 3px 2px;
+    }
+
+    .item-remove {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1rem;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .item-remove:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.18);
+      color: var(--danger);
+    }
+
+    .bulk-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bulk-box.open {
+      display: flex;
+    }
+
+    .bulk-textarea {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 0.88rem;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .btn-save {
+      width: 100%;
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #052e16;
+      background: linear-gradient(135deg, #6ee7b7, #10b981);
+      cursor: pointer;
+    }
+
+    .warning-text {
+      font-size: 0.78rem;
+      color: #fca5a5;
+      display: none;
+      margin-top: 6px;
+    }
+
+    .warning-text.visible {
+      display: block;
+    }
+
+    /* ================= TABLERO DE PARTICIPANTES ================= */
+    .participants-board {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .board-card {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: var(--card-shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    .board-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .board-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+    }
+
+    .board-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    /* Formulario de nuevo participante con foto */
+    .add-participant-form {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface-soft);
+      border: 1px dashed var(--border-hover);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+    }
+
+    .photo-picker {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 2px dashed rgba(1, 124, 194, 0.55);
+      background: rgba(1, 124, 194, 0.08);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-size: 1.3rem;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .photo-picker:hover {
+      transform: scale(1.05);
+      border-color: var(--gold-1);
+    }
+
+    .photo-picker img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo-picker input {
+      display: none;
+    }
+
+    .form-fields {
+      flex: 1;
+      min-width: 190px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .photo-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    /* Grilla de tarjetas de participantes */
+    .participants-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 14px;
+    }
+
+    .p-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .p-card:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+    }
+
+    .p-card.is-active {
+      border-color: rgba(245, 158, 11, 0.65);
+      background: rgba(245, 158, 11, 0.09);
+    }
+
+    .p-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .p-avatar-wrap {
+      position: relative;
+      cursor: pointer;
+    }
+
+    .p-avatar {
+      width: 58px;
+      height: 58px;
+      font-size: 1.2rem;
+    }
+
+    .p-camera-badge {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--surface-strong);
+      border: 1px solid var(--border-hover);
+      display: grid;
+      place-items: center;
+      font-size: 0.68rem;
+    }
+
+    .p-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .p-name {
+      font-size: 1rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .p-stats {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .p-wins {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 28px;
+    }
+
+    .win-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 12px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      line-height: 1.25;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .win-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .win-del {
+      appearance: none;
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      line-height: 1;
+      padding: 0 2px;
+    }
+
+    .win-del:hover {
+      color: var(--danger);
+    }
+
+    .no-wins {
+      font-size: 0.78rem;
+      color: var(--muted);
+      opacity: 0.75;
+      font-style: italic;
+    }
+
+    .p-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: auto;
+    }
+
+    .btn-play-turn {
+      flex: 1;
+      appearance: none;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      cursor: pointer;
+    }
+
+    .p-card.is-active .btn-play-turn {
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #ffffff;
+    }
+
+    /* Historial reciente */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .history-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 12px;
+    }
+
+    .history-avatar {
+      width: 40px;
+      height: 40px;
+      font-size: 0.88rem;
+    }
+
+    .history-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .history-main {
+      font-size: 0.88rem;
+      font-weight: 700;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .history-prize {
+      color: var(--gold-1);
+    }
+
+    .history-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    /* ================= MODAL DE CELEBRACIÓN AL GANAR ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 9, 20, 0.74);
+      backdrop-filter: blur(8px);
+      display: none;
+      place-items: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: grid;
+    }
+
+    .win-modal {
+      width: 100%;
+      max-width: 470px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: linear-gradient(165deg, var(--modal-bg-1) 0%, var(--modal-bg-2) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      border-radius: 26px;
+      padding: 24px 24px 20px;
+      text-align: center;
+      box-shadow: 0 28px 60px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.9) translateY(10px); }
+      to   { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-avatar {
+      width: 96px;
+      height: 96px;
+      font-size: 2rem;
+      border: 3px solid var(--gold-1);
+      box-shadow: 0 0 28px rgba(245, 158, 11, 0.4);
+    }
+
+    .modal-kicker {
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold-1);
+    }
+
+    .modal-player {
+      font-size: 1.25rem;
+      font-weight: 800;
+    }
+
+    .modal-prize-pill {
+      max-width: 100%;
+      padding: 11px 20px;
+      border-radius: 18px;
+      font-size: 1.3rem;
+      font-weight: 900;
+      line-height: 1.28;
+      color: #ffffff;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      text-wrap: balance;
+    }
+
+    .modal-saved-note {
+      font-size: 0.78rem;
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    .modal-actions {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .modal-actions button {
+      flex: 1;
+      padding: 11px 12px;
+      border-radius: 12px;
+      font-size: 0.86rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-modal-primary {
+      border: none;
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #0f172a;
+    }
+
+    .btn-modal-secondary {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+
+    .btn-modal-undo {
+      appearance: none;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-size: 0.76rem;
+      cursor: pointer;
+      margin-top: 2px;
+    }
+
+    .btn-modal-undo:hover {
+      color: var(--danger);
+      text-decoration: underline;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 26px 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .ask-modal { max-width: 380px; }
+    .ask-modal p { font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+
+    @media (max-width: 1100px) {
+      .workspace,
+      .workspace.view-participants {
+        grid-template-columns: 1fr;
+      }
+      .wheel-column {
+        padding-left: 0;
+      }
+      .workspace.view-participants .wheel-column {
+        position: static;
+      }
+      .lists-panel {
+        max-width: 540px;
+        width: 100%;
+        margin: 0 auto;
+      }
+      .flynn-host {
+        left: -108px;
+        width: 145px;
+        height: 220px;
+      }
+      .host-picker {
+        left: -108px;
+        width: 145px;
+      }
+    }
+
+    /* Teléfono: la ruleta entra entera y el personaje va debajo, no al costado (se cortaba) */
+    @media (max-width: 720px) {
+      body { padding: 10px 12px 20px; }
+      .topbar { justify-content: center; }
+      .brand { display: none; }
+      .topbar-actions { flex-wrap: wrap; justify-content: center; }
+      .workspace,
+      .workspace.view-participants { grid-template-columns: minmax(0, 1fr); }
+      .wheel-arena { width: 100%; }
+      .workspace.view-wheel .wheel-arena { padding-bottom: 148px; }
+      .workspace.view-wheel .wheel-stage { width: min(100%, 360px); }
+      .stage-floor,
+      .wheel-stand { display: none; }
+      .flynn-host {
+        left: calc(50% - 120px);
+        bottom: 0;
+        width: 98px;
+        height: 147px;
+      }
+      .host-picker {
+        left: calc(50% - 20px);
+        bottom: 56px;
+        width: auto;
+      }
+      .modal-actions { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Barra superior -->
+  <nav class="topbar">
+    <div class="brand">
+      <span class="badge">Dinámicas de Equipo</span>
+    </div>
+
+    <div class="mode-switch" role="tablist" aria-label="Vista principal">
+      <button class="mode-tab active" id="tab-wheel" type="button" role="tab" aria-selected="true">
+        🎡 Ruleta grande
+      </button>
+      <button class="mode-tab" id="tab-participants" type="button" role="tab" aria-selected="false">
+        👥 Participantes <span class="tab-pill" id="participants-count-pill">0</span>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn-ghost" id="full-btn" type="button">⛶ Pantalla completa</button>
+      <button class="btn-ghost" id="sound-btn" type="button" aria-pressed="true">🔊 Sonido</button>
+      <button class="btn-ghost" id="toggle-panel-btn" type="button" aria-expanded="true">📋 Ocultar listas</button>
+    </div>
+  </nav>
+
+  <p class="save-error" id="save-error" role="alert" hidden>No se pudo guardar en este navegador: lo que cambie ahora se pierde al cerrar.</p>
+
+  <!-- Área de trabajo -->
+  <main class="workspace view-wheel" id="workspace">
+    <!-- Columna de la ruleta (grande en modo Ruleta, pequeña en modo Participantes) -->
+    <section class="wheel-column">
+      <header class="wheel-header">
+        <h1>Ruleta de la Fortuna</h1>
+        <p class="active-list-subtitle">Lista: <strong id="active-list-name-display">—</strong></p>
+      </header>
+
+      <!-- Participante en turno -->
+      <div class="turn-banner" id="turn-banner">
+        <div class="turn-info">
+          <div class="avatar" id="turn-avatar">?</div>
+          <div class="turn-text">
+            <span class="turn-kicker">Gira ahora</span>
+            <span class="turn-name" id="turn-name">Sin participante</span>
+          </div>
+        </div>
+        <div class="turn-actions">
+          <button class="btn-mini" id="next-participant-btn" type="button" title="Pasar al siguiente participante">Siguiente →</button>
+        </div>
+      </div>
+
+      <div class="wheel-arena">
+        <div class="stage-floor"></div>
+        <div class="wheel-stand"></div>
+        <div class="flynn-host" id="flynn-host" title="Toque al personaje para girar la ruleta">
+          <canvas id="flynn-canvas" width="220" height="330"></canvas>
+        </div>
+
+        <div class="host-picker" id="host-picker" role="group" aria-label="Elegir presentador">
+          <button class="host-pill active" type="button" data-host="flynn">Flynn</button>
+          <button class="host-pill" type="button" data-host="amy">Amy</button>
+          <button class="host-pill" type="button" data-host="olli">Olli</button>
+        </div>
+
+        <div class="wheel-stage" id="wheel-stage" aria-label="Ruleta de la fortuna">
+        <div class="wheel-glow"></div>
+
+        <div class="pointer-wrap">
+          <svg class="pointer" id="pointer" viewBox="0 0 44 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22 52L5 18C2.5 13 6 4 13 4H31C38 4 41.5 13 39 18L22 52Z" fill="url(#ptrGrad)" stroke="#FEF3C7" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="22" cy="14" r="5" fill="#1E1B4B" stroke="#FDE68A" stroke-width="2"/>
+            <defs>
+              <linearGradient id="ptrGrad" x1="22" y1="4" x2="22" y2="52" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FDE68A"/>
+                <stop offset="0.55" stop-color="#F59E0B"/>
+                <stop offset="1" stop-color="#DC2626"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <canvas id="wheel-canvas" width="520" height="520"></canvas>
+
+        <button class="center-hub" id="center-btn" type="button" aria-label="Girar la ruleta">
+          Girar
+        </button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn-spin" id="spin-btn" type="button">Girar Ruleta</button>
+      </div>
+
+      <div class="result-card" id="result-card" aria-live="polite">
+        <span class="result-label" id="result-label">Listo para jugar</span>
+        <span class="result-value" id="result-value">¡Gire para ver qué toca!</span>
+      </div>
+    </section>
+
+    <!-- Panel lateral de Listas (en modo Ruleta) -->
+    <aside class="lists-panel" id="lists-panel" aria-label="Gestión de listas">
+      <div class="panel-head">
+        <h2 class="panel-title">Mis Listas</h2>
+        <span class="save-status" id="save-status">Guardado ✓</span>
+      </div>
+
+      <div class="saved-lists-bar">
+        <div class="saved-lists-header">
+          <span>Listas guardadas</span>
+          <button class="btn-new-list" id="new-list-btn" type="button">+ Nueva lista</button>
+        </div>
+        <div class="lists-chips" id="lists-chips"></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div>
+        <label class="field-label" for="list-name-input">Nombre de la lista</label>
+        <div class="name-row">
+          <input class="input-text" id="list-name-input" type="text" maxlength="40" placeholder="Ej: Premios Viernes" />
+          <button class="btn-icon" id="delete-list-btn" type="button" title="Eliminar esta lista" aria-label="Eliminar esta lista">🗑</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="options-header">
+          <span class="field-label" style="margin-bottom:0">Opciones (<span id="options-count">0</span>)</span>
+          <button class="btn-link" id="toggle-bulk-btn" type="button">Pegar varias líneas</button>
+        </div>
+
+        <div id="single-mode">
+          <div class="add-row">
+            <input class="input-text" id="new-item-input" type="text" maxlength="200" placeholder="Escriba una opción y Enter..." />
+            <button class="btn-add" id="add-item-btn" type="button">+ Agregar</button>
+          </div>
+          <div class="items-list" id="items-list"></div>
+        </div>
+
+        <div class="bulk-box" id="bulk-mode">
+          <textarea class="bulk-textarea" id="bulk-textarea" placeholder="Una opción por línea...&#10;Café gratis&#10;Mención especial&#10;Giro extra"></textarea>
+          <button class="btn-add" id="apply-bulk-btn" type="button" style="padding:9px 14px">Aplicar lista</button>
+        </div>
+
+        <p class="warning-text" id="min-warning">Agregue al menos 2 opciones para poder girar la ruleta.</p>
+      </div>
+
+      <button class="btn-save" id="save-list-btn" type="button">Guardar cambios</button>
+    </aside>
+
+    <!-- Tablero de Participantes y Premios (en modo Participantes) -->
+    <section class="participants-board" id="participants-board" aria-label="Participantes y premios ganados">
+      <div class="board-card">
+        <div class="board-header">
+          <div>
+            <h2 class="board-title">Participantes y Premios</h2>
+            <p class="board-sub">Toque la foto para cambiarla o elija <strong>Girar su turno</strong> para agrandar la ruleta</p>
+          </div>
+        </div>
+
+        <form class="add-participant-form" id="add-participant-form">
+          <label class="photo-picker" id="new-photo-picker" title="Subir foto del participante">
+            <span id="new-photo-placeholder">📷</span>
+            <input type="file" id="new-photo-input" accept="image/*" />
+          </label>
+          <div class="form-fields">
+            <input class="input-text" id="new-participant-name" type="text" maxlength="36" placeholder="Nombre del participante..." required />
+            <span class="photo-hint">Opcional: toque la cámara para elegir una foto (se guarda comprimida)</span>
+          </div>
+          <button class="btn-add" type="submit" style="padding:11px 18px">+ Agregar</button>
+        </form>
+
+        <div class="participants-grid" id="participants-grid"></div>
+      </div>
+
+      <div class="board-card">
+        <div class="board-header" style="margin-bottom:12px">
+          <div>
+            <h3 class="board-title" style="font-size:1.05rem">Historial de premios ganados</h3>
+            <p class="board-sub">Registro automático de cada giro con foto</p>
+          </div>
+          <button class="btn-mini" id="clear-history-btn" type="button">Limpiar historial</button>
+        </div>
+        <div class="history-list" id="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de celebración al frenar la ruleta -->
+  <div class="modal-backdrop" id="win-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-player">
+    <div class="win-modal">
+      <span class="modal-kicker">¡Resultado de la ruleta!</span>
+      <div class="avatar modal-avatar" id="modal-avatar">★</div>
+      <div class="modal-player" id="modal-player">Participante</div>
+      <div class="modal-prize-pill" id="modal-prize">Premio</div>
+      <div class="trio-stage" aria-hidden="true">
+        <canvas id="celebration-canvas" width="380" height="146"></canvas>
+      </div>
+      <span class="modal-saved-note" id="modal-saved-note">Guardado en el perfil del participante ✓</span>
+      <div class="modal-actions">
+        <button class="btn-modal-secondary" id="modal-board-btn" type="button">👥 Ver participantes</button>
+        <button class="btn-modal-primary" id="modal-next-btn" type="button">Siguiente turno →</button>
+      </div>
+      <button class="btn-modal-undo" id="modal-undo-btn" type="button">Deshacer este registro (fue prueba)</button>
+    </div>
+  </div>
+
+  <!-- Confirmación en la página: dentro del Sites, Chrome bloquea confirm() y contesta «no» -->
+  <div class="modal-backdrop" id="ask-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="ask-text">
+    <div class="win-modal ask-modal">
+      <p id="ask-text"></p>
+      <div class="modal-actions">
+        <button class="btn-modal-secondary" id="ask-no" type="button">Cancelar</button>
+        <button class="btn-modal-primary" id="ask-yes" type="button">Sí</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input oculto para cambiar la foto de un participante existente -->
+  <input type="file" id="edit-photo-input" accept="image/*" style="display:none" />
+
+  <script src="flynn-engine.js"></script>
+  <script src="amy-assets.js"></script>
+  <script src="amy-rig.js"></script>
+  <script src="olli-assets.js"></script>
+  <script src="olli-rig.js"></script>
+  <script>
+    // =========================================================
+    // 1. CONSTANTES Y DATOS POR DEFECTO
+    // =========================================================
+    const STORAGE_KEY = 'ruleta_fortuna_app_v2';
+    const LEGACY_KEY = 'ruleta_fortuna_listas_v1';
+    const PALETTE = [
+      '#ef4444', '#f59e0b', '#10b981', '#06b6d4',
+      '#3b82f6', '#8b5cf6', '#ec4899', '#f97316',
+      '#14b8a6', '#6366f1', '#e11d48', '#84cc16'
+    ];
+
+    function makeDefaultLists() {
+      return [
+        {
+          id: 'premios-equipo',
+          name: 'Premios de Equipo',
+          items: [
+            { label: 'Café Gratis',     color: '#f59e0b' },
+            { label: 'Mención VIP',     color: '#06b6d4' },
+            { label: 'Giro Extra',      color: '#8b5cf6' },
+            { label: 'Regalo Team',     color: '#ec4899' },
+            { label: 'Desafío Flash',   color: '#f97316' }
+          ]
+        },
+        {
+          id: 'rompehielos',
+          name: 'Rompehielos',
+          items: [
+            { label: 'Tu mayor logro',     color: '#3b82f6' },
+            { label: 'Dato curioso tuyo',  color: '#10b981' },
+            { label: 'Canción favorita',   color: '#8b5cf6' },
+            { label: 'Viaje soñado',       color: '#f59e0b' },
+            { label: 'Comida preferida',   color: '#ec4899' },
+            { label: 'Agradecimiento hoy', color: '#06b6d4' }
+          ]
+        }
+      ];
+    }
+
+    function makeDefaultParticipants() {
+      return [
+        { id: 'p-1', name: 'Ana',   photo: null, color: '#ec4899', wins: [] },
+        { id: 'p-2', name: 'Bruno', photo: null, color: '#3b82f6', wins: [] },
+        { id: 'p-3', name: 'Camila',photo: null, color: '#10b981', wins: [] }
+      ];
+    }
+
+    // =========================================================
+    // 2. ESTADO Y PERSISTENCIA
+    // =========================================================
+    let state = loadState();
+    let viewMode = 'wheel'; // 'wheel' | 'participants'
+    let currentAngle = 0;
+    let isSpinning = false;
+    let soundEnabled = true;
+    let audioCtx = null;
+    let noiseBuffer = null;
+    let lightPhase = 0;
+    let pointerTimeout = null;
+    let saveToastTimeout = null;
+    let isBulkMode = false;
+    let pendingPhotoDataUrl = null;
+    let editingPhotoParticipantId = null;
+    let lastWinRecord = null;
+    let lastSaveOk = true;
+    let pendingSync = false;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.lists) && parsed.lists.length > 0) {
+            return {
+              lists: parsed.lists,
+              activeListId: parsed.lists.some((l) => l.id === parsed.activeListId)
+                ? parsed.activeListId : parsed.lists[0].id,
+              participants: Array.isArray(parsed.participants) ? parsed.participants : [],
+              activeParticipantId: parsed.activeParticipantId || null,
+              history: Array.isArray(parsed.history) ? parsed.history : []
+            };
+          }
+        }
+        // Migrar listas si el usuario ya guardó en la versión anterior
+        const legacyRaw = localStorage.getItem(LEGACY_KEY);
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          if (legacy && Array.isArray(legacy.lists) && legacy.lists.length > 0) {
+            const defaultsP = makeDefaultParticipants();
+            return {
+              lists: legacy.lists,
+              activeListId: legacy.activeId || legacy.lists[0].id,
+              participants: defaultsP,
+              activeParticipantId: defaultsP[0].id,
+              history: []
+            };
+          }
+        }
+      } catch (e) {
+        // Fallback en memoria
+      }
+      const lists = makeDefaultLists();
+      const participants = makeDefaultParticipants();
+      return {
+        lists,
+        activeListId: lists[0].id,
+        participants,
+        activeParticipantId: participants[0].id,
+        history: []
+      };
+    }
+
+    function persistState(showFeedback = false) {
+      let saved = true;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        saved = false; // sin lugar o con el almacenamiento bloqueado: se sigue jugando, pero se dice
+      }
+      lastSaveOk = saved;
+      saveError.hidden = saved;
+      if (showFeedback && saved) {
+        saveStatus.classList.add('visible');
+        clearTimeout(saveToastTimeout);
+        saveToastTimeout = setTimeout(() => {
+          saveStatus.classList.remove('visible');
+        }, 1800);
+      }
+    }
+
+    /* Con la ruleta abierta en dos pestañas, la que quedó vieja guardaba su copia entera y
+       borraba lo de la otra. Se toma lo guardado, menos la lista y el turno que se ven acá. */
+    function syncFromStorage() {
+      if (isSpinning) { pendingSync = true; return; }
+      pendingSync = false;
+      const listId = state.activeListId;
+      const turnId = state.activeParticipantId;
+      state = loadState();
+      if (state.lists.some((l) => l.id === listId)) state.activeListId = listId;
+      if (state.participants.some((p) => p.id === turnId)) state.activeParticipantId = turnId;
+      if (isBulkMode) syncBulkTextarea();
+      renderAll();
+    }
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) syncFromStorage();
+    });
+
+    function getActiveList() {
+      return state.lists.find((l) => l.id === state.activeListId) || state.lists[0];
+    }
+
+    function getSegments() {
+      const list = getActiveList();
+      return list ? list.items : [];
+    }
+
+    function getActiveParticipant() {
+      if (!state.participants.length) return null;
+      const found = state.participants.find((p) => p.id === state.activeParticipantId);
+      if (found) return found;
+      state.activeParticipantId = state.participants[0].id;
+      return state.participants[0];
+    }
+
+    function getInitials(name) {
+      const parts = (name || '?').trim().split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return (parts[0] || '?').slice(0, 2).toUpperCase();
+    }
+
+    function renderAvatarInto(el, participant) {
+      el.innerHTML = '';
+      if (!participant) {
+        el.style.background = 'linear-gradient(135deg, #475569, #334155)';
+        el.textContent = '★';
+        return;
+      }
+      el.style.background = participant.color || '#3b82f6';
+      if (participant.photo) {
+        const img = document.createElement('img');
+        img.src = participant.photo;
+        img.alt = participant.name;
+        el.appendChild(img);
+      } else {
+        el.textContent = getInitials(participant.name);
+      }
+    }
+
+    // Recorta y comprime cualquier imagen a 160x160 JPEG para guardar muchas fotos en localStorage
+    function compressImageFile(file, callback) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 160;
+          const c = document.createElement('canvas');
+          c.width = size;
+          c.height = size;
+          const c2 = c.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          c2.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          callback(c.toDataURL('image/jpeg', 0.78));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // =========================================================
+    // 3. REFERENCIAS DOM
+    // =========================================================
+    const workspace = document.getElementById('workspace');
+    const tabWheel = document.getElementById('tab-wheel');
+    const tabParticipants = document.getElementById('tab-participants');
+    const participantsCountPill = document.getElementById('participants-count-pill');
+
+    const canvas = document.getElementById('wheel-canvas');
+    const ctx = canvas.getContext('2d');
+    const flynnCanvas = document.getElementById('flynn-canvas');
+    const flynnCtx = flynnCanvas.getContext('2d');
+    const flynnHost = document.getElementById('flynn-host');
+    const hostPicker = document.getElementById('host-picker');
+    const celebrationCanvas = document.getElementById('celebration-canvas');
+    const celebrationCtx = celebrationCanvas.getContext('2d');
+    const stage = document.getElementById('wheel-stage');
+    const pointer = document.getElementById('pointer');
+    const spinBtn = document.getElementById('spin-btn');
+    const centerBtn = document.getElementById('center-btn');
+    const soundBtn = document.getElementById('sound-btn');
+    const fullBtn = document.getElementById('full-btn');
+    const togglePanelBtn = document.getElementById('toggle-panel-btn');
+    const resultCard = document.getElementById('result-card');
+    const resultLabel = document.getElementById('result-label');
+    const resultValue = document.getElementById('result-value');
+    const activeListNameDisplay = document.getElementById('active-list-name-display');
+
+    const turnAvatar = document.getElementById('turn-avatar');
+    const turnName = document.getElementById('turn-name');
+    const nextParticipantBtn = document.getElementById('next-participant-btn');
+
+    const listsChips = document.getElementById('lists-chips');
+    const newListBtn = document.getElementById('new-list-btn');
+    const listNameInput = document.getElementById('list-name-input');
+    const deleteListBtn = document.getElementById('delete-list-btn');
+    const optionsCount = document.getElementById('options-count');
+    const newItemInput = document.getElementById('new-item-input');
+    const addItemBtn = document.getElementById('add-item-btn');
+    const itemsListEl = document.getElementById('items-list');
+    const toggleBulkBtn = document.getElementById('toggle-bulk-btn');
+    const singleModeEl = document.getElementById('single-mode');
+    const bulkModeEl = document.getElementById('bulk-mode');
+    const bulkTextarea = document.getElementById('bulk-textarea');
+    const applyBulkBtn = document.getElementById('apply-bulk-btn');
+    const saveListBtn = document.getElementById('save-list-btn');
+    const saveStatus = document.getElementById('save-status');
+    const saveError = document.getElementById('save-error');
+    const minWarning = document.getElementById('min-warning');
+
+    const addParticipantForm = document.getElementById('add-participant-form');
+    const newPhotoPicker = document.getElementById('new-photo-picker');
+    const newPhotoPlaceholder = document.getElementById('new-photo-placeholder');
+    const newPhotoInput = document.getElementById('new-photo-input');
+    const newParticipantName = document.getElementById('new-participant-name');
+    const participantsGrid = document.getElementById('participants-grid');
+    const historyList = document.getElementById('history-list');
+    const clearHistoryBtn = document.getElementById('clear-history-btn');
+    const editPhotoInput = document.getElementById('edit-photo-input');
+
+    const winModalBackdrop = document.getElementById('win-modal-backdrop');
+    const modalAvatar = document.getElementById('modal-avatar');
+    const modalPlayer = document.getElementById('modal-player');
+    const modalPrize = document.getElementById('modal-prize');
+    const modalSavedNote = document.getElementById('modal-saved-note');
+    const modalBoardBtn = document.getElementById('modal-board-btn');
+    const modalNextBtn = document.getElementById('modal-next-btn');
+    const modalUndoBtn = document.getElementById('modal-undo-btn');
+
+    /* 🔴 Nunca confirm(): con el Portal dentro del Sites, Chrome lo bloquea en silencio y
+       devuelve «no» — el botón no haría nada, sin ningún aviso. */
+    const askBackdrop = document.getElementById('ask-backdrop');
+    const askYes = document.getElementById('ask-yes');
+    let askAction = null;
+    let askOrigin = null;
+    /* Con una ventana abierta, lo de atrás no se puede tocar ni con el teclado. */
+    function setBackgroundInert(on) {
+      document.querySelectorAll('.topbar, #workspace').forEach((el) => { el.inert = on; });
+    }
+    function ask(text, yesLabel, action) {
+      askAction = action;
+      askOrigin = document.activeElement;
+      document.getElementById('ask-text').textContent = text;
+      askYes.textContent = yesLabel;
+      askBackdrop.classList.add('open');
+      setBackgroundInert(true);
+      document.getElementById('ask-no').focus();
+    }
+    function closeAsk(confirmed) {
+      const action = askAction;
+      askAction = null;
+      askBackdrop.classList.remove('open');
+      setBackgroundInert(false);
+      if (askOrigin && askOrigin.isConnected) askOrigin.focus();
+      if (confirmed && action) action();
+    }
+    askYes.addEventListener('click', () => closeAsk(true));
+    document.getElementById('ask-no').addEventListener('click', () => closeAsk(false));
+    askBackdrop.addEventListener('click', (e) => { if (e.target === askBackdrop) closeAsk(false); });
+
+    const CANVAS_SIZE = 520;
+    const FLYNN_W = 220;
+    const FLYNN_H = 330;
+    const TRIO_W = 380;
+    const TRIO_H = 146;
+    function setupCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = CANVAS_SIZE * dpr;
+      canvas.height = CANVAS_SIZE * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      flynnCanvas.width = FLYNN_W * dpr;
+      flynnCanvas.height = FLYNN_H * dpr;
+      flynnCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      celebrationCanvas.width = TRIO_W * dpr;
+      celebrationCanvas.height = TRIO_H * dpr;
+      celebrationCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // =========================================================
+    // 3B. PRESENTADORES (Flynn / Amy / Olli) + FESTEJO DE LOS 3
+    // =========================================================
+    const HOST_KEY = 'ruleta_fortuna_host_v1';
+    const HOSTS = {
+      flynn: { label: 'Flynn', getEngine: () => window.Flynn, size: 252, cheerExpr: null },
+      amy:   { label: 'Amy',   getEngine: () => window.Amy,   size: 246, cheerExpr: 'feliz' },
+      olli:  { label: 'Olli',  getEngine: () => window.Olli,  size: 244, cheerExpr: 'carcajada' }
+    };
+
+    let activeHostId = 'flynn';
+    try {
+      const savedHost = localStorage.getItem(HOST_KEY);
+      if (savedHost && HOSTS[savedHost]) activeHostId = savedHost;
+    } catch (e) {}
+
+    const flynnAnim = {
+      state: 'idle',      // 'idle' | 'intro' | 'windup' | 'push' | 'watching' | 'celebrate'
+      stateStart: performance.now()
+    };
+
+    function getActiveHost() {
+      return HOSTS[activeHostId] || HOSTS.flynn;
+    }
+
+    function setFlynnState(next) {
+      flynnAnim.state = next;
+      flynnAnim.stateStart = performance.now();
+    }
+
+    function syncHostPickerUI() {
+      hostPicker.querySelectorAll('.host-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.host === activeHostId);
+      });
+    }
+
+    hostPicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('.host-pill');
+      if (!btn || isSpinning) return;
+      const nextId = btn.dataset.host;
+      if (!HOSTS[nextId] || nextId === activeHostId) return;
+      activeHostId = nextId;
+      try { localStorage.setItem(HOST_KEY, activeHostId); } catch (err) {}
+      syncHostPickerUI();
+      setFlynnState('intro');
+    });
+
+    function renderFlynnLoop(now) {
+      requestAnimationFrame(renderFlynnLoop);
+      const t = now / 1000;
+
+      // 1) Presentador individual junto a la ruleta
+      if (viewMode !== 'participants') {
+        const host = getActiveHost();
+        const engine = host.getEngine();
+        if (engine && engine.ready()) {
+          const dt = (now - flynnAnim.stateStart) / 1000;
+          const size = host.size;
+          const groundY = FLYNN_H - 16;
+          let fx = 112;
+          let pose = { view: 'front', t, run: 0 };
+
+          if (flynnAnim.state === 'idle') {
+            const cycle = t % 5.5;
+            const wave = cycle < 1.35 ? Math.sin((cycle / 1.35) * Math.PI) : 0;
+            pose = { view: 'front', t, run: 0, wave };
+            if (activeHostId === 'olli' && wave > 0.25) pose.expr = 'contento';
+          } else if (flynnAnim.state === 'intro') {
+            // Pequeño saltito simpático al elegir este presentador
+            const dur = 0.45;
+            if (dt >= dur) {
+              setFlynnState('idle');
+            } else {
+              const hop = Math.sin((dt / dur) * Math.PI);
+              pose = { view: 'front', t, run: 0, wave: 0.9, jump: hop * 0.45, air: hop * 18 };
+              if (host.cheerExpr) pose.expr = host.cheerExpr;
+            }
+          } else if (flynnAnim.state === 'windup') {
+            const p = Math.min(dt / 0.28, 1);
+            fx = 112 + 30 * p;
+            pose = {
+              view: 'side',
+              dir: 1,
+              t,
+              run: 0,
+              crouch: 0.42 * p,
+              armsUp: 0.95 * p
+            };
+          } else if (flynnAnim.state === 'push') {
+            const p = Math.min(dt / 0.26, 1);
+            fx = 142 - 14 * p;
+            const hop = Math.sin(p * Math.PI);
+            pose = {
+              view: 'side',
+              dir: 1,
+              t,
+              run: 0,
+              crouch: 0.42 * (1 - p),
+              armsUp: Math.max(0, 0.95 * (1 - p * 1.45)),
+              jump: hop * 0.35,
+              air: hop * 12
+            };
+            if (p >= 1) setFlynnState('watching');
+          } else if (flynnAnim.state === 'watching') {
+            const bounce = Math.abs(Math.sin(t * 7.5));
+            fx = 104;
+            pose = {
+              view: 'side',
+              dir: 1,
+              t,
+              run: 0,
+              crouch: bounce * 0.14,
+              armsUp: 0.22 + bounce * 0.18,
+              air: bounce * 6
+            };
+          } else if (flynnAnim.state === 'celebrate') {
+            const dur = 3.2;
+            if (dt >= dur) {
+              setFlynnState('idle');
+            } else {
+              const hop = Math.abs(Math.sin(dt * Math.PI * 3.1));
+              pose = {
+                view: 'front',
+                t,
+                run: 0,
+                cheer: 1,
+                armsUp: 1,
+                jump: hop * 0.75,
+                air: hop * 28
+              };
+              if (host.cheerExpr) pose.expr = host.cheerExpr;
+            }
+          }
+
+          flynnCtx.clearRect(0, 0, FLYNN_W, FLYNN_H);
+          engine.draw(flynnCtx, fx, groundY, size, pose);
+        }
+      }
+
+      // 2) Festejo sorpresa de los 3 juntos cuando el modal ganador está abierto
+      if (winModalBackdrop.classList.contains('open')) {
+        celebrationCtx.clearRect(0, 0, TRIO_W, TRIO_H);
+        const groundY = TRIO_H - 12;
+
+        const trio = [
+          { engine: window.Amy,   x: 92,  size: 108, phaseOffset: 0.0, expr: 'feliz' },
+          { engine: window.Flynn, x: 190, size: 116, phaseOffset: 0.9, expr: null },
+          { engine: window.Olli,  x: 288, size: 108, phaseOffset: 1.8, expr: 'carcajada' }
+        ];
+
+        trio.forEach((c) => {
+          if (!(c.engine && c.engine.ready())) return;
+          const hop = Math.abs(Math.sin(t * 5.8 + c.phaseOffset));
+          const pose = {
+            view: 'front',
+            t,
+            run: 0,
+            cheer: 1,
+            armsUp: 1,
+            jump: hop * 0.75,
+            air: hop * 18
+          };
+          if (c.expr) pose.expr = c.expr;
+          c.engine.draw(celebrationCtx, c.x, groundY, c.size, pose);
+        });
+      }
+    }
+
+    // =========================================================
+    // 4. CAMBIO DE VISTA (Ruleta grande <-> Participantes con ruleta chica)
+    // =========================================================
+    function setViewMode(mode) {
+      viewMode = mode;
+      workspace.classList.toggle('view-wheel', mode === 'wheel');
+      workspace.classList.toggle('view-participants', mode === 'participants');
+      tabWheel.classList.toggle('active', mode === 'wheel');
+      tabWheel.setAttribute('aria-selected', String(mode === 'wheel'));
+      tabParticipants.classList.toggle('active', mode === 'participants');
+      tabParticipants.setAttribute('aria-selected', String(mode === 'participants'));
+      togglePanelBtn.style.display = mode === 'wheel' ? 'inline-flex' : 'none';
+      spinBtn.textContent = mode === 'wheel' ? 'Girar Ruleta' : '🎡 Agrandar y Girar';
+    }
+
+    tabWheel.addEventListener('click', () => setViewMode('wheel'));
+    tabParticipants.addEventListener('click', () => {
+      if (isSpinning) return;
+      setViewMode('participants');
+    });
+
+    // =========================================================
+    // 5. MOTOR DE SONIDO (Web Audio API)
+    // =========================================================
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          audioCtx = new AudioContext();
+          const len = Math.floor(audioCtx.sampleRate * 0.05);
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+          }
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playSpinStart() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    }
+
+    function playTick(speedRatio = 0.5) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+
+      if (noiseBuffer) {
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1600 + speedRatio * 900, now);
+        filter.Q.setValueAtTime(2.2, now);
+
+        const nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime(0.45, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(audioCtx.destination);
+        noise.start(now);
+        noise.stop(now + 0.035);
+      }
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = 620 + speedRatio * 340;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.042);
+
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.048);
+    }
+
+    function playWinSound() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const melody = [
+        { freq: 523.25, t: 0.00, dur: 0.18, vol: 0.26 },
+        { freq: 659.25, t: 0.09, dur: 0.18, vol: 0.26 },
+        { freq: 783.99, t: 0.18, dur: 0.20, vol: 0.28 },
+        { freq: 1046.5, t: 0.28, dur: 0.65, vol: 0.34 },
+        { freq: 783.99, t: 0.28, dur: 0.60, vol: 0.18 },
+        { freq: 659.25, t: 0.28, dur: 0.60, vol: 0.16 }
+      ];
+
+      melody.forEach((n) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const start = now + n.t;
+        osc.frequency.setValueAtTime(n.freq, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(n.vol, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + n.dur);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + n.dur + 0.02);
+      });
+    }
+
+    // =========================================================
+    // 6. DIBUJO DE LA RULETA
+    // =========================================================
+    function fitLabel(text, maxWidth) {
+      if (ctx.measureText(text).width <= maxWidth) return text;
+      let trimmed = text;
+      while (trimmed.length > 1 && ctx.measureText(trimmed + '…').width > maxWidth) {
+        trimmed = trimmed.slice(0, -1);
+      }
+      return trimmed + '…';
+    }
+
+    function drawWheel() {
+      const segments = getSegments();
+      const cx = CANVAS_SIZE / 2;
+      const cy = CANVAS_SIZE / 2;
+      const outerRadius = CANVAS_SIZE / 2 - 12;
+      const rimThickness = 22;
+      const wheelRadius = outerRadius - rimThickness;
+
+      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+      const rimGrad = ctx.createLinearGradient(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      rimGrad.addColorStop(0, '#fef3c7');
+      rimGrad.addColorStop(0.28, '#f59e0b');
+      rimGrad.addColorStop(0.55, '#92400e');
+      rimGrad.addColorStop(0.8, '#fbbf24');
+      rimGrad.addColorStop(1, '#78350f');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerRadius, 0, Math.PI * 2);
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelRadius + 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+
+      if (segments.length === 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, wheelRadius, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+      } else {
+        const count = segments.length;
+        const arc = (Math.PI * 2) / count;
+        const fontSize = count <= 8 ? 16 : count <= 14 ? 13.5 : 11.5;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(currentAngle);
+
+        for (let i = 0; i < count; i++) {
+          const start = i * arc;
+          const end = start + arc;
+          const seg = segments[i];
+
+          const segGrad = ctx.createRadialGradient(0, 0, 26, 0, 0, wheelRadius);
+          segGrad.addColorStop(0, shadeColor(seg.color, 18));
+          segGrad.addColorStop(0.75, seg.color);
+          segGrad.addColorStop(1, shadeColor(seg.color, -22));
+
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, wheelRadius, start, end);
+          ctx.closePath();
+          ctx.fillStyle = segGrad;
+          ctx.fill();
+
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.stroke();
+
+          ctx.save();
+          ctx.rotate(start + arc / 2);
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+          const displayLabel = fitLabel(seg.label, wheelRadius - 78);
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+          ctx.strokeText(displayLabel, wheelRadius - 22, 0);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(displayLabel, wheelRadius - 22, 0);
+          ctx.restore();
+        }
+
+        for (let i = 0; i < count; i++) {
+          const angle = i * arc;
+          const px = Math.cos(angle) * (wheelRadius - 4);
+          const py = Math.sin(angle) * (wheelRadius - 4);
+          ctx.beginPath();
+          ctx.arc(px, py, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#fef3c7';
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = '#92400e';
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      const gloss = ctx.createRadialGradient(cx, cy - wheelRadius * 0.45, 20, cx, cy, wheelRadius);
+      gloss.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      gloss.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
+      gloss.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelRadius, 0, Math.PI * 2);
+      ctx.fillStyle = gloss;
+      ctx.fill();
+
+      const bulbCount = 24;
+      const bulbRadius = outerRadius - rimThickness / 2;
+      for (let i = 0; i < bulbCount; i++) {
+        const a = (i / bulbCount) * Math.PI * 2;
+        const bx = cx + Math.cos(a) * bulbRadius;
+        const by = cy + Math.sin(a) * bulbRadius;
+        const isLit = (i + Math.floor(lightPhase)) % 2 === 0;
+
+        ctx.beginPath();
+        ctx.arc(bx, by, isLit ? 4.4 : 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = isLit ? '#fffbeb' : 'rgba(254, 243, 199, 0.32)';
+        ctx.shadowColor = isLit ? '#fde68a' : 'transparent';
+        ctx.shadowBlur = isLit ? 10 : 0;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    function shadeColor(hex, percent) {
+      const clean = (hex || '#3b82f6').replace('#', '');
+      const num = parseInt(clean, 16);
+      const r = Math.min(255, Math.max(0, (num >> 16) + percent));
+      const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00ff) + percent));
+      const b = Math.min(255, Math.max(0, (num & 0x0000ff) + percent));
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    // =========================================================
+    // 7. RENDER DE PARTICIPANTES, TURNO E HISTORIAL
+    // =========================================================
+    function renderTurnBanner() {
+      const activeP = getActiveParticipant();
+      renderAvatarInto(turnAvatar, activeP);
+      if (activeP) {
+        turnName.textContent = activeP.name;
+        nextParticipantBtn.disabled = isSpinning || state.participants.length <= 1;
+        nextParticipantBtn.style.display = 'inline-block';
+      } else {
+        turnName.textContent = 'Modo libre (agregue participantes)';
+        nextParticipantBtn.style.display = 'none';
+      }
+      participantsCountPill.textContent = String(state.participants.length);
+    }
+
+    function advanceToNextParticipant() {
+      if (state.participants.length <= 1) return;
+      const idx = state.participants.findIndex((p) => p.id === state.activeParticipantId);
+      const nextIdx = (idx + 1) % state.participants.length;
+      state.activeParticipantId = state.participants[nextIdx].id;
+      persistState(false);
+      renderTurnBanner();
+      renderParticipantsBoard();
+    }
+
+    nextParticipantBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      advanceToNextParticipant();
+    });
+
+    function renderParticipantsBoard() {
+      participantsGrid.innerHTML = '';
+      if (state.participants.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.style.gridColumn = '1 / -1';
+        empty.textContent = 'Todavía no hay participantes. Agregue el primero arriba con su foto.';
+        participantsGrid.appendChild(empty);
+      } else {
+        state.participants.forEach((p) => {
+          const isActive = p.id === state.activeParticipantId;
+          const card = document.createElement('article');
+          card.className = 'p-card' + (isActive ? ' is-active' : '');
+
+          const top = document.createElement('div');
+          top.className = 'p-top';
+
+          const avatarWrap = document.createElement('div');
+          avatarWrap.className = 'p-avatar-wrap';
+          avatarWrap.title = 'Toque para cambiar la foto';
+          avatarWrap.addEventListener('click', () => {
+            editingPhotoParticipantId = p.id;
+            editPhotoInput.value = '';
+            editPhotoInput.click();
+          });
+
+          const avatar = document.createElement('div');
+          avatar.className = 'avatar p-avatar';
+          renderAvatarInto(avatar, p);
+
+          const cam = document.createElement('span');
+          cam.className = 'p-camera-badge';
+          cam.textContent = '📷';
+
+          avatarWrap.appendChild(avatar);
+          avatarWrap.appendChild(cam);
+
+          const meta = document.createElement('div');
+          meta.className = 'p-meta';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'p-name';
+          nameEl.textContent = p.name;
+
+          const statsEl = document.createElement('div');
+          statsEl.className = 'p-stats';
+          const count = p.wins.length;
+          statsEl.textContent = count === 0
+            ? 'Sin premios aún'
+            : count === 1 ? '1 premio ganado' : `${count} premios ganados`;
+
+          meta.appendChild(nameEl);
+          meta.appendChild(statsEl);
+          top.appendChild(avatarWrap);
+          top.appendChild(meta);
+
+          // Premios ganados por este participante
+          const winsBox = document.createElement('div');
+          winsBox.className = 'p-wins';
+          if (p.wins.length === 0) {
+            const emptyWin = document.createElement('span');
+            emptyWin.className = 'no-wins';
+            emptyWin.textContent = 'Todavía no giró';
+            winsBox.appendChild(emptyWin);
+          } else {
+            p.wins.forEach((w, wIdx) => {
+              const badge = document.createElement('span');
+              badge.className = 'win-badge';
+
+              const dot = document.createElement('span');
+              dot.className = 'win-dot';
+              dot.style.background = w.prizeColor || '#f59e0b';
+
+              const txt = document.createElement('span');
+              txt.textContent = w.prize;
+
+              const delW = document.createElement('button');
+              delW.type = 'button';
+              delW.className = 'win-del';
+              delW.textContent = '×';
+              delW.title = 'Quitar este premio';
+              delW.addEventListener('click', () => {
+                p.wins.splice(wIdx, 1);
+                persistState(false);
+                renderParticipantsBoard();
+              });
+
+              badge.appendChild(dot);
+              badge.appendChild(txt);
+              badge.appendChild(delW);
+              winsBox.appendChild(badge);
+            });
+          }
+
+          // Acciones de la tarjeta
+          const actions = document.createElement('div');
+          actions.className = 'p-actions';
+
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'btn-play-turn';
+          playBtn.textContent = isActive ? '🎡 En turno · Girar' : '🎯 Girar su turno';
+          playBtn.addEventListener('click', () => {
+            state.activeParticipantId = p.id;
+            persistState(false);
+            renderTurnBanner();
+            renderParticipantsBoard();
+            setViewMode('wheel');
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-icon';
+          delBtn.textContent = '🗑';
+          delBtn.title = 'Eliminar participante';
+          delBtn.addEventListener('click', () => {
+            ask(`¿Eliminar a «${p.name}»?`, 'Sí, eliminar', () => {
+              state.participants = state.participants.filter((x) => x.id !== p.id);
+              if (state.activeParticipantId === p.id) {
+                state.activeParticipantId = state.participants[0] ? state.participants[0].id : null;
+              }
+              persistState(false);
+              renderTurnBanner();
+              renderParticipantsBoard();
+            });
+          });
+
+          actions.appendChild(playBtn);
+          actions.appendChild(delBtn);
+
+          card.appendChild(top);
+          card.appendChild(winsBox);
+          card.appendChild(actions);
+          participantsGrid.appendChild(card);
+        });
+      }
+
+      // Render historial
+      historyList.innerHTML = '';
+      if (state.history.length === 0) {
+        const emptyH = document.createElement('div');
+        emptyH.className = 'empty-state';
+        emptyH.textContent = 'Cuando gire la ruleta, acá va a aparecer cada ganador con su foto y su premio.';
+        historyList.appendChild(emptyH);
+      } else {
+        state.history.forEach((entry) => {
+          const row = document.createElement('div');
+          row.className = 'history-row';
+
+          const pCurrent = state.participants.find((p) => p.id === entry.participantId);
+          const avatar = document.createElement('div');
+          avatar.className = 'avatar history-avatar';
+          renderAvatarInto(avatar, pCurrent || {
+            name: entry.participantName,
+            photo: entry.photo || null,
+            color: entry.participantColor || '#475569'
+          });
+
+          const body = document.createElement('div');
+          body.className = 'history-body';
+
+          const main = document.createElement('div');
+          main.className = 'history-main';
+          const who = document.createElement('span');
+          who.textContent = entry.participantName + ' ganó ';
+          const what = document.createElement('span');
+          what.className = 'history-prize';
+          what.textContent = entry.prize;
+          main.appendChild(who);
+          main.appendChild(what);
+
+          const sub = document.createElement('div');
+          sub.className = 'history-sub';
+          sub.textContent = `${entry.listName} · ${entry.time}`;
+
+          body.appendChild(main);
+          body.appendChild(sub);
+
+          row.appendChild(avatar);
+          row.appendChild(body);
+          historyList.appendChild(row);
+        });
+      }
+    }
+
+    // Subir foto para nuevo participante
+    newPhotoInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      compressImageFile(file, (dataUrl) => {
+        pendingPhotoDataUrl = dataUrl;
+        newPhotoPlaceholder.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.alt = 'Vista previa';
+        newPhotoPlaceholder.appendChild(img);
+      });
+    });
+
+    // Cambiar foto de participante existente
+    editPhotoInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !editingPhotoParticipantId) return;
+      const targetId = editingPhotoParticipantId;
+      compressImageFile(file, (dataUrl) => {
+        const p = state.participants.find((x) => x.id === targetId);
+        if (p) {
+          p.photo = dataUrl;
+          persistState(false);
+          renderTurnBanner();
+          renderParticipantsBoard();
+        }
+      });
+    });
+
+    addParticipantForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = newParticipantName.value.trim();
+      if (!name) return;
+      const p = {
+        id: 'p-' + Date.now(),
+        name,
+        photo: pendingPhotoDataUrl,
+        color: PALETTE[state.participants.length % PALETTE.length],
+        wins: []
+      };
+      state.participants.push(p);
+      if (!state.activeParticipantId) state.activeParticipantId = p.id;
+      pendingPhotoDataUrl = null;
+      newParticipantName.value = '';
+      newPhotoInput.value = '';
+      newPhotoPlaceholder.textContent = '📷';
+      persistState(false);
+      renderTurnBanner();
+      renderParticipantsBoard();
+      newParticipantName.focus();
+    });
+
+    clearHistoryBtn.addEventListener('click', () => {
+      if (state.history.length === 0) return;
+      ask('¿Limpiar el historial de giros? Los premios en las fichas se mantienen.', 'Sí, limpiar', () => {
+        state.history = [];
+        persistState(false);
+        renderParticipantsBoard();
+      });
+    });
+
+    // =========================================================
+    // 8. RENDER DEL PANEL DE LISTAS
+    // =========================================================
+    function updateSpinAvailability() {
+      const canSpin = !isSpinning && getSegments().length >= 2;
+      spinBtn.disabled = !canSpin;
+      centerBtn.disabled = !canSpin;
+      minWarning.classList.toggle('visible', getSegments().length < 2);
+    }
+
+    function setEditorDisabled(disabled) {
+      newListBtn.disabled = disabled;
+      listNameInput.disabled = disabled;
+      deleteListBtn.disabled = disabled || state.lists.length <= 1;
+      newItemInput.disabled = disabled;
+      addItemBtn.disabled = disabled;
+      applyBulkBtn.disabled = disabled;
+      saveListBtn.disabled = disabled;
+      listsChips.querySelectorAll('button').forEach((b) => (b.disabled = disabled));
+      itemsListEl.querySelectorAll('input, button').forEach((el) => (el.disabled = disabled));
+    }
+
+    function renderListsUI() {
+      const active = getActiveList();
+      activeListNameDisplay.textContent = active.name;
+      listNameInput.value = active.name;
+      optionsCount.textContent = String(active.items.length);
+
+      listsChips.innerHTML = '';
+      state.lists.forEach((list) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'list-chip' + (list.id === active.id ? ' active' : '');
+
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = list.name;
+
+        const countSpan = document.createElement('span');
+        countSpan.className = 'list-chip-count';
+        countSpan.textContent = String(list.items.length);
+
+        chip.appendChild(titleSpan);
+        chip.appendChild(countSpan);
+        chip.addEventListener('click', () => {
+          if (isSpinning || list.id === state.activeListId) return;
+          state.activeListId = list.id;
+          persistState(false);
+          resetResultCard();
+          if (isBulkMode) syncBulkTextarea();
+          renderAll();
+        });
+        listsChips.appendChild(chip);
+      });
+
+      itemsListEl.innerHTML = '';
+      active.items.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.className = 'item-color';
+        colorInput.value = item.color;
+        colorInput.title = 'Cambiar color';
+        colorInput.addEventListener('input', (e) => {
+          item.color = e.target.value;
+          persistState(false);
+          drawWheel();
+        });
+
+        const textInput = document.createElement('input');
+        textInput.type = 'text';
+        textInput.className = 'item-input';
+        textInput.maxLength = 200;
+        textInput.value = item.label;
+        textInput.title = item.label;
+        textInput.addEventListener('input', (e) => {
+          item.label = e.target.value;
+          persistState(false);
+          drawWheel();
+        });
+        textInput.addEventListener('blur', () => {
+          if (!item.label.trim()) {
+            item.label = `Opción ${idx + 1}`;
+            textInput.value = item.label;
+            drawWheel();
+          }
+          persistState(true);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'item-remove';
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', () => {
+          if (isSpinning) return;
+          active.items.splice(idx, 1);
+          persistState(true);
+          renderAll();
+        });
+
+        row.appendChild(colorInput);
+        row.appendChild(textInput);
+        row.appendChild(delBtn);
+        itemsListEl.appendChild(row);
+      });
+
+      deleteListBtn.disabled = isSpinning || state.lists.length <= 1;
+      updateSpinAvailability();
+    }
+
+    function syncBulkTextarea() {
+      bulkTextarea.value = getActiveList().items.map((i) => i.label).join('\n');
+    }
+
+    function resetResultCard() {
+      resultCard.classList.remove('has-winner');
+      resultLabel.textContent = 'Listo para jugar';
+      resultValue.textContent = '¡Gire para ver qué toca!';
+    }
+
+    function renderAll() {
+      renderTurnBanner();
+      renderListsUI();
+      renderParticipantsBoard();
+      drawWheel();
+    }
+
+    newListBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      const num = state.lists.length + 1;
+      const newList = {
+        id: 'lista-' + Date.now(),
+        name: `Nueva lista ${num}`,
+        items: [
+          { label: 'Opción 1', color: PALETTE[0] },
+          { label: 'Opción 2', color: PALETTE[1] },
+          { label: 'Opción 3', color: PALETTE[2] },
+          { label: 'Opción 4', color: PALETTE[3] }
+        ]
+      };
+      state.lists.unshift(newList);
+      state.activeListId = newList.id;
+      persistState(true);
+      resetResultCard();
+      if (isBulkMode) syncBulkTextarea();
+      renderAll();
+      listNameInput.focus();
+      listNameInput.select();
+    });
+
+    listNameInput.addEventListener('input', (e) => {
+      const active = getActiveList();
+      active.name = e.target.value || 'Sin nombre';
+      activeListNameDisplay.textContent = active.name;
+      const activeChip = listsChips.querySelector('.list-chip.active span:first-child');
+      if (activeChip) activeChip.textContent = active.name;
+      persistState(false);
+    });
+
+    listNameInput.addEventListener('blur', () => {
+      const active = getActiveList();
+      active.name = listNameInput.value.trim() || 'Sin nombre';
+      listNameInput.value = active.name;
+      persistState(true);
+      renderListsUI();
+    });
+
+    deleteListBtn.addEventListener('click', () => {
+      if (isSpinning || state.lists.length <= 1) return;
+      const active = getActiveList();
+      ask(`¿Eliminar la lista «${active.name}»?`, 'Sí, eliminar', () => {
+        state.lists = state.lists.filter((l) => l.id !== active.id);
+        state.activeListId = state.lists[0].id;
+        persistState(true);
+        resetResultCard();
+        if (isBulkMode) syncBulkTextarea();
+        renderAll();
+      });
+    });
+
+    function addNewItem() {
+      if (isSpinning) return;
+      const text = newItemInput.value.trim();
+      if (!text) return;
+      const active = getActiveList();
+      active.items.push({ label: text, color: PALETTE[active.items.length % PALETTE.length] });
+      newItemInput.value = '';
+      persistState(true);
+      renderAll();
+      itemsListEl.scrollTop = itemsListEl.scrollHeight;
+      newItemInput.focus();
+    }
+
+    addItemBtn.addEventListener('click', addNewItem);
+    newItemInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addNewItem();
+      }
+    });
+
+    toggleBulkBtn.addEventListener('click', () => {
+      isBulkMode = !isBulkMode;
+      singleModeEl.style.display = isBulkMode ? 'none' : 'block';
+      bulkModeEl.classList.toggle('open', isBulkMode);
+      toggleBulkBtn.textContent = isBulkMode ? 'Volver a ítems' : 'Pegar varias líneas';
+      if (isBulkMode) {
+        syncBulkTextarea();
+        bulkTextarea.focus();
+      }
+    });
+
+    applyBulkBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      const lines = bulkTextarea.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const active = getActiveList();
+      active.items = lines.map((label, i) => ({
+        label: label.slice(0, 200),
+        color: (active.items[i] && active.items[i].color) || PALETTE[i % PALETTE.length]
+      }));
+      persistState(true);
+      isBulkMode = false;
+      singleModeEl.style.display = 'block';
+      bulkModeEl.classList.remove('open');
+      toggleBulkBtn.textContent = 'Pegar varias líneas';
+      renderAll();
+    });
+
+    saveListBtn.addEventListener('click', () => {
+      const active = getActiveList();
+      active.name = listNameInput.value.trim() || 'Sin nombre';
+      persistState(true);
+      renderAll();
+    });
+
+    togglePanelBtn.addEventListener('click', () => {
+      const hidden = workspace.classList.toggle('lists-hidden');
+      togglePanelBtn.textContent = hidden ? '📋 Mostrar listas' : '📋 Ocultar listas';
+      togglePanelBtn.setAttribute('aria-expanded', String(!hidden));
+    });
+
+    // =========================================================
+    // 9. LÓGICA DE GIRO + MODAL DE CELEBRACIÓN
+    // =========================================================
+    function getSegmentIndexAtPointer(angle) {
+      const segments = getSegments();
+      const count = segments.length;
+      if (count === 0) return 0;
+      const arc = (Math.PI * 2) / count;
+      const pointerAngle = -Math.PI / 2;
+      const normalized = (((pointerAngle - angle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      return Math.floor(normalized / arc) % count;
+    }
+
+    function kickPointer() {
+      pointer.style.transform = 'rotate(-22deg)';
+      clearTimeout(pointerTimeout);
+      pointerTimeout = setTimeout(() => {
+        pointer.style.transform = 'rotate(0deg)';
+      }, 65);
+    }
+
+    function easeOutQuint(t) {
+      return 1 - Math.pow(1 - t, 5);
+    }
+
+    function openWinModal(participant, winnerSeg) {
+      renderAvatarInto(modalAvatar, participant);
+      modalPlayer.textContent = participant ? `${participant.name} ganó:` : 'Resultado ganador:';
+      const prizeText = winnerSeg.label || '';
+      modalPrize.textContent = prizeText;
+      modalPrize.style.fontSize = prizeText.length > 60 ? '0.96rem' : prizeText.length > 26 ? '1.1rem' : '1.3rem';
+      modalPrize.style.background = winnerSeg.color || '#f59e0b';
+      modalSavedNote.textContent = lastSaveOk
+        ? 'Guardado en el perfil del participante ✓' : 'Ojo: no se pudo guardar en este navegador';
+      modalSavedNote.style.color = lastSaveOk ? '' : 'var(--danger)';
+      modalSavedNote.style.display = participant ? 'block' : 'none';
+      modalUndoBtn.style.display = participant ? 'inline-block' : 'none';
+      modalNextBtn.textContent = state.participants.length > 1 ? 'Siguiente turno →' : 'Seguir girando';
+      winModalBackdrop.classList.add('open');
+      setBackgroundInert(true);
+    }
+
+    function closeWinModal() {
+      winModalBackdrop.classList.remove('open');
+      setBackgroundInert(false);
+    }
+
+    modalBoardBtn.addEventListener('click', () => {
+      closeWinModal();
+      setViewMode('participants');
+    });
+
+    modalNextBtn.addEventListener('click', () => {
+      closeWinModal();
+      if (state.participants.length > 1) advanceToNextParticipant();
+    });
+
+    modalUndoBtn.addEventListener('click', () => {
+      if (lastWinRecord) {
+        const p = state.participants.find((x) => x.id === lastWinRecord.participantId);
+        if (p && p.wins.length > 0) p.wins.pop();
+        state.history = state.history.filter((h) => h.id !== lastWinRecord.historyId);
+        lastWinRecord = null;
+        persistState(false);
+        renderParticipantsBoard();
+      }
+      closeWinModal();
+    });
+
+    winModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === winModalBackdrop) closeWinModal();
+    });
+
+    function spin() {
+      const segments = getSegments();
+      if (isSpinning || segments.length < 2) return;
+
+      // Si estamos en modo Participantes (ruleta chica), la agrandamos automáticamente al girar!
+      if (viewMode === 'participants') {
+        setViewMode('wheel');
+      }
+
+      ensureAudio();
+      isSpinning = true;
+      document.body.classList.add('focus-spin');
+      updateSpinAvailability();
+      setEditorDisabled(true);
+      nextParticipantBtn.disabled = true;
+
+      const activeP = getActiveParticipant();
+      const hostName = getActiveHost().label;
+      resultCard.classList.remove('has-winner');
+      resultLabel.textContent = activeP ? `${hostName} gira para ${activeP.name}...` : `${hostName} está girando...`;
+      resultValue.textContent = '¡Allá va!';
+
+      // Flynn se acerca y toma impulso antes de lanzar la ruleta (280 ms)
+      setFlynnState('windup');
+      setTimeout(() => {
+        setFlynnState('push');
+        playSpinStart();
+        stage.classList.add('spinning');
+        launchWheelPhysics(segments, activeP);
+      }, 280);
+    }
+
+    function launchWheelPhysics(segments, activeP) {
+      const startAngle = currentAngle;
+      const extraTurns = 6 + Math.floor(Math.random() * 4);
+      const count = segments.length;
+      const arc = (Math.PI * 2) / count;
+      const targetIndex = Math.floor(Math.random() * count);
+      const margin = arc * 0.16;
+      const offsetWithinSlice = margin + Math.random() * (arc - margin * 2);
+
+      const desiredMod = -Math.PI / 2 - (targetIndex * arc + offsetWithinSlice);
+      const currentMod = startAngle % (Math.PI * 2);
+      let deltaMod = (desiredMod - currentMod) % (Math.PI * 2);
+      if (deltaMod < 0) deltaMod += Math.PI * 2;
+
+      const totalDelta = extraTurns * Math.PI * 2 + deltaMod;
+      const duration = 5200 + Math.random() * 1000;
+      const startTime = performance.now();
+      let lastIndex = getSegmentIndexAtPointer(currentAngle);
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(elapsed / duration, 1);
+        const eased = easeOutQuint(t);
+        currentAngle = startAngle + totalDelta * eased;
+
+        const currentIndex = getSegmentIndexAtPointer(currentAngle);
+        if (currentIndex !== lastIndex) {
+          lastIndex = currentIndex;
+          kickPointer();
+          playTick(Math.max(0, 1 - t));
+        }
+
+        lightPhase += 0.25;
+        drawWheel();
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          document.body.classList.remove('focus-spin');
+          stage.classList.remove('spinning');
+          setFlynnState('celebrate');
+
+          const winnerSeg = getSegments()[getSegmentIndexAtPointer(currentAngle)];
+          const listName = getActiveList().name;
+          if (pendingSync) {   // otra pestaña guardó durante el giro: el premio va sobre lo de ella
+            isSpinning = false;
+            syncFromStorage();
+            isSpinning = true;
+            activeP = activeP && state.participants.find((p) => p.id === activeP.id) || null;
+          }
+          const timeStr = new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+
+          resultCard.classList.add('has-winner');
+          resultLabel.textContent = activeP ? `${activeP.name} ganó` : 'Resultado ganador';
+          resultValue.textContent = winnerSeg.label;
+
+          // Guardar premio en el participante y en el historial
+          const historyId = 'h-' + Date.now();
+          if (activeP) {
+            activeP.wins.push({
+              prize: winnerSeg.label,
+              prizeColor: winnerSeg.color,
+              listName,
+              time: timeStr
+            });
+            state.history.unshift({
+              id: historyId,
+              participantId: activeP.id,
+              participantName: activeP.name,
+              participantColor: activeP.color,
+              photo: activeP.photo,
+              prize: winnerSeg.label,
+              prizeColor: winnerSeg.color,
+              listName,
+              time: timeStr
+            });
+            if (state.history.length > 60) state.history.pop();
+            lastWinRecord = { participantId: activeP.id, historyId };
+            persistState(false);
+            renderParticipantsBoard();
+          } else {
+            lastWinRecord = null;
+          }
+
+          playWinSound();
+          launchConfetti();
+          // El giro termina recién con el premio a la vista: antes se podía volver a girar en el medio.
+          setTimeout(() => {
+            isSpinning = false;
+            updateSpinAvailability();
+            setEditorDisabled(false);
+            renderTurnBanner();
+            openWinModal(activeP, winnerSeg);
+            if (pendingSync) syncFromStorage();
+          }, 420);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    setInterval(() => {
+      if (!isSpinning) {
+        lightPhase += 1;
+        drawWheel();
+      }
+    }, 550);
+
+    // =========================================================
+    // 10. CONFETI
+    // =========================================================
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiPieces = [];
+    let confettiRunning = false;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function launchConfetti() {
+      resizeConfetti();
+      const colors = ['#fde68a', '#f59e0b', '#ef4444', '#10b981', '#38bdf8', '#a855f7', '#ec4899'];
+      confettiPieces = Array.from({ length: 95 }, () => ({
+        x: window.innerWidth * (0.2 + Math.random() * 0.6),
+        y: window.innerHeight * 0.3,
+        vx: (Math.random() - 0.5) * 12,
+        vy: -Math.random() * 11 - 3,
+        size: 6 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.25,
+        alpha: 1
+      }));
+
+      if (!confettiRunning) {
+        confettiRunning = true;
+        requestAnimationFrame(updateConfetti);
+      }
+    }
+
+    function updateConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiPieces.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.vx *= 0.99;
+        p.rot += p.vRot;
+        p.alpha -= 0.008;
+
+        if (p.alpha > 0) {
+          cCtx.save();
+          cCtx.globalAlpha = Math.max(0, p.alpha);
+          cCtx.translate(p.x, p.y);
+          cCtx.rotate(p.rot);
+          cCtx.fillStyle = p.color;
+          cCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+          cCtx.restore();
+        }
+      });
+
+      confettiPieces = confettiPieces.filter((p) => p.alpha > 0 && p.y < confettiCanvas.height + 20);
+      if (confettiPieces.length > 0) {
+        requestAnimationFrame(updateConfetti);
+      } else {
+        confettiRunning = false;
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    // =========================================================
+    // 11. EVENTOS GLOBALES E INICIO
+    // =========================================================
+    spinBtn.addEventListener('click', spin);
+    centerBtn.addEventListener('click', spin);
+    flynnHost.addEventListener('click', spin);
+
+    stage.addEventListener('click', (e) => {
+      if (viewMode === 'participants' && e.target !== centerBtn) {
+        setViewMode('wheel');
+      }
+    });
+
+    // El tema es el del Portal: no hay interruptor propio. `Ruleta` (app.js) llama a
+    // `ruletaTema` cuando la persona lo cambia con la ruleta abierta.
+    function applyTheme(theme) {
+      document.body.classList.toggle('theme-dark', theme === 'dark');
+    }
+    window.ruletaTema = applyTheme;
+    try {
+      applyTheme(localStorage.getItem('portal_tema') === 'dark' ? 'dark' : 'light');
+    } catch (e) {
+      applyTheme('light');
+    }
+
+    // Pantalla completa, para proyectarla. Donde el navegador no la deja (iPhone, o un
+    // marco sin permiso) el botón no sale: uno que no hace nada parece roto.
+    if (!document.fullscreenEnabled) fullBtn.style.display = 'none';
+    fullBtn.addEventListener('click', () => {
+      const pedido = document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen();
+      Promise.resolve(pedido).catch(() => {});
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fullBtn.textContent = document.fullscreenElement ? '✕ Salir' : '⛶ Pantalla completa';
+    });
+
+    soundBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? '🔊 Sonido' : '🔇 Silencio';
+      soundBtn.setAttribute('aria-pressed', String(soundEnabled));
+      if (soundEnabled) {
+        ensureAudio();
+        playTick(0.8);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (askBackdrop.classList.contains('open')) {
+        if (e.key === 'Escape') closeAsk(false);
+        return;
+      }
+      if (winModalBackdrop.classList.contains('open')) {
+        if (e.key === 'Escape') closeWinModal();
+        return;
+      }
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        spin();
+      }
+    });
+
+    window.addEventListener('resize', resizeConfetti);
+
+    setupCanvas();
+    resizeConfetti();
+    syncHostPickerUI();
+    setViewMode('wheel');
+    renderAll();
+    requestAnimationFrame(renderFlynnLoop);
+  </script>
+</body>
+</html>
