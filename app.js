@@ -172,7 +172,8 @@ var API = (function () {
    * mandarla dos veces deja la MISMA foto. Sin reintento, un 404 del transporte justo
    * antes del festejo dejaría al anfitrión con «No se pudo» y el pozo sin cargar.
    */
-  var POST_REPETIBLE = { login: true, pingAsistencia: true, abrirSala: true, cargarPozo: true };
+  // `ruletaSincronizar` (dic 2026): de cada lista gana la versión más nueva; repetirla no cambia nada.
+  var POST_REPETIBLE = { login: true, pingAsistencia: true, abrirSala: true, cargarPozo: true, ruletaSincronizar: true };
 
   function post(data) {
     var url = Cfg.url();
@@ -7435,8 +7436,9 @@ var Calendario = (function () {
    Ruleta de la Fortuna (dic 2026) — de Coordinador para arriba
 
    Es una página aparte (ruleta/ruleta.html) en un marco del mismo sitio: su CSS y su
-   código no se mezclan con los del Portal. Listas, participantes e historial viven en el
-   navegador de cada uno; el servidor no se entera.
+   código no se mezclan con los del Portal. Las LISTAS se guardan en la cuenta de cada uno
+   (hoja Ruleta_Listas) por `dueno` y `sincronizar`, que la página llama con window.parent;
+   los participantes, sus fotos y el historial viven en el navegador.
 
    ⚠️ El permiso es solo de PANTALLA: el sitio es público y quien tenga la dirección del
    archivo lo abre. Por eso la ruleta no puede llevar nada confidencial.
@@ -7473,7 +7475,14 @@ var Ruleta = (function () {
     if (f) f.parentNode.removeChild(f);
   }
 
-  return { puede: puede, activar: activar, tema: tema, limpiar: limpiar };
+  /** De quién son las listas de la página que se está abriendo. */
+  function dueno() { return Sesion.usuario ? String(Sesion.usuario.email || '').toLowerCase() : ''; }
+
+  function sincronizar(de, listas) {
+    return API.post({ accion: 'ruletaSincronizar', token: Sesion.token, de: de, listas: listas });
+  }
+
+  return { puede: puede, activar: activar, tema: tema, limpiar: limpiar, dueno: dueno, sincronizar: sincronizar };
 })();
 
 
@@ -7812,6 +7821,7 @@ var App = (function () {
 // Expuesto solo lo que otros módulos necesitan nombrar entre sí.
 window.App = App;
 window.Sala = Sala;
+window.Ruleta = Ruleta;   // su página la llama con window.parent para guardar las listas
 window.Cfg = Cfg;   // los tiempos, para que las pruebas los ajusten (no trae nada secreto)
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', App.iniciar);

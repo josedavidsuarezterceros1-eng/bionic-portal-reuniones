@@ -766,6 +766,16 @@
     }
 
     .save-error[hidden] { display: none; }
+    .save-error button {
+      margin-left: 8px;
+      padding: 4px 12px;
+      border: 1px solid #fff;
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
 
     .save-status.visible {
       opacity: 1;
@@ -961,6 +971,19 @@
       background: var(--scroll-thumb);
       border-radius: 999px;
     }
+
+    .round-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      margin: 0 0 10px;
+      font-size: 0.86rem;
+    }
+    .round-box label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+    .round-box input { width: 18px; height: 18px; accent-color: #0284c7; }
+    .item-row.is-out { opacity: 0.5; }
+    .item-row.is-out .item-input { text-decoration: line-through; }
 
     .item-row {
       display: flex;
@@ -1563,6 +1586,7 @@
   </nav>
 
   <p class="save-error" id="save-error" role="alert" hidden>No se pudo guardar en este navegador: lo que cambie ahora se pierde al cerrar.</p>
+  <p class="save-error" id="cloud-error" role="alert" hidden><span id="cloud-error-text"></span> <button type="button" id="cloud-retry">Reintentar</button></p>
 
   <!-- Área de trabajo -->
   <main class="workspace view-wheel" id="workspace">
@@ -1570,7 +1594,7 @@
     <section class="wheel-column">
       <header class="wheel-header">
         <h1>Ruleta de la Fortuna</h1>
-        <p class="active-list-subtitle">Lista: <strong id="active-list-name-display">—</strong></p>
+        <p class="active-list-subtitle">Lista: <strong id="active-list-name-display">—</strong><span id="round-left"></span></p>
       </header>
 
       <!-- Participante en turno -->
@@ -1664,6 +1688,11 @@
         <div class="options-header">
           <span class="field-label" style="margin-bottom:0">Opciones (<span id="options-count">0</span>)</span>
           <button class="btn-link" id="toggle-bulk-btn" type="button">Pegar varias líneas</button>
+        </div>
+
+        <div class="round-box">
+          <label><input type="checkbox" id="no-repeat" checked /> No repetir lo que ya salió</label>
+          <button class="btn-link" id="new-round-btn" type="button" hidden>Empezar otra ronda</button>
         </div>
 
         <div id="single-mode">
@@ -1765,7 +1794,23 @@
     // =========================================================
     // 1. CONSTANTES Y DATOS POR DEFECTO
     // =========================================================
-    const STORAGE_KEY = 'ruleta_fortuna_app_v2';
+    /* Dentro del Portal las listas son de la CUENTA (hoja Ruleta_Listas) y lo de este navegador
+       va separado por persona: en una computadora compartida, la segunda no recibe lo de la
+       primera. Abierta suelta, sin el Portal, todo queda solo en el navegador. */
+    const portal = (() => {
+      try { return window.parent !== window && window.parent.Ruleta && window.parent.Ruleta.dueno() ? window.parent.Ruleta : null; }
+      catch (e) { return null; }
+    })();
+    const OWNER = portal ? portal.dueno() : '';
+    const OLD_KEY = 'ruleta_fortuna_app_v2';
+    const STORAGE_KEY = OLD_KEY + (OWNER ? '_' + OWNER : '');
+    try {   // lo guardado antes de separar por persona pasa, una sola vez, a la primera que entra
+      const viejo = OWNER && localStorage.getItem(OLD_KEY);
+      if (viejo && !localStorage.getItem(STORAGE_KEY)) {
+        localStorage.setItem(STORAGE_KEY, viejo);
+        localStorage.removeItem(OLD_KEY);
+      }
+    } catch (e) { /* sin almacenamiento: lo avisa persistState */ }
     const LEGACY_KEY = 'ruleta_fortuna_listas_v1';
     const PALETTE = [
       '#ef4444', '#f59e0b', '#10b981', '#06b6d4',
@@ -1813,6 +1858,14 @@
     // 2. ESTADO Y PERSISTENCIA
     // =========================================================
     let state = loadState();
+    let known = snapshot();      // cómo era cada lista la última vez que se guardó
+    let cloudTimer = null;
+    let cloudBusy = false;
+    let cloudAgain = false;
+    let applyTimer = null;
+    let bulkOriginal = '';
+    let showing = null;         // la que acaba de salir: sigue en la ruleta hasta cerrar el premio
+    let roundRestarted = false;
     let viewMode = 'wheel'; // 'wheel' | 'participants'
     let currentAngle = 0;
     let isSpinning = false;
@@ -1841,7 +1894,10 @@
                 ? parsed.activeListId : parsed.lists[0].id,
               participants: Array.isArray(parsed.participants) ? parsed.participants : [],
               activeParticipantId: parsed.activeParticipantId || null,
-              history: Array.isArray(parsed.history) ? parsed.history : []
+              history: Array.isArray(parsed.history) ? parsed.history : [],
+              noRepeat: parsed.noRepeat !== false,
+              out: parsed.out && typeof parsed.out === 'object' ? parsed.out : {},
+              deleted: parsed.deleted && typeof parsed.deleted === 'object' ? parsed.deleted : {}
             };
           }
         }
@@ -1856,7 +1912,10 @@
               activeListId: legacy.activeId || legacy.lists[0].id,
               participants: defaultsP,
               activeParticipantId: defaultsP[0].id,
-              history: []
+              history: [],
+              noRepeat: true,
+              out: {},
+              deleted: {}
             };
           }
         }
@@ -1870,11 +1929,149 @@
         activeListId: lists[0].id,
         participants,
         activeParticipantId: participants[0].id,
-        history: []
+        history: [],
+        noRepeat: true,
+        out: {},
+        deleted: {}
       };
     }
 
+    /* ── Las listas en la cuenta ──
+       Cada lista lleva `t` (versión: cuándo se cambió) y `s` (la última que confirmó el
+       servidor). Pendiente = t > s. Una eliminada queda en state.deleted hasta confirmarse. */
+    function fingerprint(list) { return JSON.stringify([list.name, list.items]); }
+    function snapshot() { return new Map(state.lists.map((l) => [l.id, { f: fingerprint(l), t: l.t }])); }
+    function nextVersion(prev) { return Math.max(Date.now(), (prev || 0) + 1); }
+
+    function stampChanges() {
+      state.lists.forEach((l) => {
+        if ((known.get(l.id) || {}).f !== fingerprint(l)) l.t = nextVersion(l.t);
+        known.delete(l.id);
+      });
+      // Más nueva que la que se elimina, aunque este reloj esté atrasado: si no, la lista volvía.
+      known.forEach((k, id) => { state.deleted[id] = nextVersion(k.t); });
+      known = snapshot();
+    }
+
+    function pendingLists() {
+      return state.lists.filter((l) => (l.t || 0) > (l.s || 0))
+        .map((l) => ({ id: l.id, t: l.t, nombre: l.name, opciones: l.items }))
+        .concat(Object.keys(state.deleted).map((id) => ({ id, t: state.deleted[id], borrada: true })));
+    }
+
+    /* Lo creado antes de que las listas fueran de la cuenta no tiene versión. Una de las de
+       fábrica ya editada pasa a ser una lista propia: dos equipos la tienen con el mismo id. */
+    function adoptOldLists() {
+      const fabrica = new Map(makeDefaultLists().map((l) => [l.id, fingerprint(l)]));
+      state.lists.forEach((l) => {
+        if (l.t || fabrica.get(l.id) === fingerprint(l)) return;
+        if (fabrica.has(l.id)) {
+          const id = 'lista-' + Date.now() + '-' + l.id;
+          if (state.activeListId === l.id) state.activeListId = id;
+          l.id = id;
+        }
+        l.t = Date.now();
+      });
+      known = snapshot();
+    }
+
+    /** Une lo del servidor. Devuelve true si algo de lo que se ve cambió. */
+    function mergeCloud(listas) {
+      let changed = false;
+      listas.slice().sort((a, b) => a.t - b.t).forEach((c) => {
+        const l = state.lists.find((x) => x.id === c.id);
+        if ((state.deleted[c.id] || 0) > c.t || (l && (l.t || 0) > c.t)) return;   // lo de acá es más nuevo
+        delete state.deleted[c.id];
+        if (c.borrada) {
+          if (l) { state.lists = state.lists.filter((x) => x !== l); changed = true; }
+        } else if (!l) {
+          state.lists.unshift({ id: c.id, name: c.nombre, items: c.opciones, t: c.t, s: c.t });
+          changed = true;
+        } else {
+          if ((l.t || 0) < c.t) { l.name = c.nombre; l.items = c.opciones; l.t = c.t; changed = true; }
+          l.s = c.t;
+        }
+      });
+      if (!state.lists.length) {
+        state.lists = [{ ...makeDefaultLists()[0], id: 'lista-' + Date.now() }];
+        changed = true;
+      }
+      if (!state.lists.some((l) => l.id === state.activeListId)) state.activeListId = state.lists[0].id;
+      known = snapshot();
+      return changed;
+    }
+
+    function showStatus(text, stay) {
+      saveStatus.textContent = text;
+      saveStatus.classList.add('visible');
+      clearTimeout(saveToastTimeout);
+      if (!stay) saveToastTimeout = setTimeout(() => saveStatus.classList.remove('visible'), 1800);
+    }
+
+    function cloudSoon(ms) {
+      if (!portal) return;
+      clearTimeout(cloudTimer);
+      cloudTimer = setTimeout(cloudSync, ms);
+    }
+
+    function cloudSync() {
+      if (!portal) return;
+      clearTimeout(cloudTimer);
+      if (cloudBusy) { cloudAgain = true; return; }
+      const enviadas = pendingLists();
+      cloudBusy = true;
+      if (enviadas.length) showStatus('Guardando…', true);
+      portal.sincronizar(OWNER, enviadas).then((r) => {
+        if (!r || !r.ok) throw new Error((r && r.message) || 'No se pudo guardar.');
+        applyCloud(r, enviadas.length > 0);
+      }).catch((e) => {
+        saveStatus.classList.remove('visible');
+        cloudErrorText.textContent = (enviadas.length ? 'Sus listas todavía no se guardaron en su cuenta. ' : 'No se pudieron traer las listas de su cuenta. ')
+          + ((e && e.message) || '');
+        cloudError.hidden = false;
+        cloudSoon(30000);
+      }).then(() => {
+        cloudBusy = false;
+        if (cloudAgain) { cloudAgain = false; cloudSync(); }
+      });
+    }
+
+    function prizeOpen() { return winModalBackdrop.classList.contains('open'); }
+
+    /* En pleno giro, o con el premio a la vista, lo que llega espera: cambiaría la ruleta que
+       señala la flecha. Una respuesta más nueva reemplaza a la que estaba esperando. */
+    function applyCloud(r, sent) {
+      clearTimeout(applyTimer);
+      if (isSpinning || prizeOpen()) {
+        applyTimer = setTimeout(() => applyCloud(r, sent), 700);
+        return;
+      }
+      const listId = state.activeListId;
+      const changed = mergeCloud(r.listas || []);
+      writeLocal();
+      if (changed) {
+        settleDraft(listId);
+        renderKeepingFocus();
+      }
+      const malas = r.rechazadas || [];
+      cloudError.hidden = !malas.length;
+      if (malas.length) {
+        saveStatus.classList.remove('visible');
+        cloudErrorText.textContent = malas[0].motivo + ' Esa lista no quedó guardada en su cuenta.';
+      } else if (pendingLists().length) cloudSoon(300);   // se siguió escribiendo mientras viajaba
+      else if (sent) showStatus('Guardado ✓');
+    }
+
     function persistState(showFeedback = false) {
+      stampChanges();
+      writeLocal();
+      if (portal) {
+        if (pendingLists().length) cloudSoon(1200);
+        else if (showFeedback && !cloudBusy && cloudError.hidden) showStatus('Guardado ✓');
+      } else if (showFeedback && lastSaveOk) showStatus('Guardado ✓');
+    }
+
+    function writeLocal() {
       let saved = true;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1883,27 +2080,46 @@
       }
       lastSaveOk = saved;
       saveError.hidden = saved;
-      if (showFeedback && saved) {
-        saveStatus.classList.add('visible');
-        clearTimeout(saveToastTimeout);
-        saveToastTimeout = setTimeout(() => {
-          saveStatus.classList.remove('visible');
-        }, 1800);
-      }
     }
 
     /* Con la ruleta abierta en dos pestañas, la que quedó vieja guardaba su copia entera y
        borraba lo de la otra. Se toma lo guardado, menos la lista y el turno que se ven acá. */
     function syncFromStorage() {
-      if (isSpinning) { pendingSync = true; return; }
+      if (isSpinning || prizeOpen()) { pendingSync = true; return; }
       pendingSync = false;
       const listId = state.activeListId;
       const turnId = state.activeParticipantId;
       state = loadState();
+      known = snapshot();
       if (state.lists.some((l) => l.id === listId)) state.activeListId = listId;
       if (state.participants.some((p) => p.id === turnId)) state.activeParticipantId = turnId;
-      if (isBulkMode) syncBulkTextarea();
+      settleDraft(listId);
+      renderKeepingFocus();
+    }
+
+    /* 🔴 Lo escrito sin aplicar es de la lista donde se escribió. Si esa ya no está (la eliminó
+       otro equipo), se descarta: en la siguiente lista pisaría sus opciones. */
+    function settleDraft(listId) {
+      const moved = state.activeListId !== listId;
+      if (moved) newItemInput.value = '';
+      if (isBulkMode && (moved || !bulkDirty())) syncBulkTextarea();
+    }
+
+    /** Redibuja sin sacar el cursor de la opción que se está escribiendo. */
+    function renderKeepingFocus() {
+      const el = document.activeElement;
+      const row = itemsListEl.contains(el) && el.closest('.item-row');
+      const index = row ? [...itemsListEl.children].indexOf(row) : -1;
+      const text = row && el.classList.contains('item-input');
+      const listId = listNameInput.dataset.list;
+      const from = text ? el.selectionStart : 0, to = text ? el.selectionEnd : 0;
       renderAll();
+      const again = text && listId === state.activeListId && itemsListEl.children[index];
+      if (again) {
+        const input = again.querySelector('.item-input');
+        input.focus();
+        input.setSelectionRange(from, to);
+      }
     }
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_KEY && e.newValue) syncFromStorage();
@@ -1913,9 +2129,56 @@
       return state.lists.find((l) => l.id === state.activeListId) || state.lists[0];
     }
 
+    /* «No repetir lo que ya salió»: cada lista lleva los textos que salieron en su ronda. Se
+       cuentan de a uno: con «Café» cargado dos veces, sale dos veces. */
+    function outItems(list) {
+      const quedan = ((state.noRepeat && state.out[list.id]) || []).slice();
+      const salio = (it) => {
+        const i = quedan.indexOf(it.label);
+        if (i >= 0) quedan.splice(i, 1);
+        return i >= 0;
+      };
+      // Primero la que está a la vista: si no, con el texto repetido se iba la otra y la flecha señalaba mal.
+      const ahora = showing && list.items.includes(showing) && salio(showing) ? showing : null;
+      return new Set(list.items.filter((it) => it === ahora || salio(it)));
+    }
+
     function getSegments() {
       const list = getActiveList();
-      return list ? list.items : [];
+      if (!list) return [];
+      const out = outItems(list);
+      const left = list.items.filter((it) => !out.has(it) || it === showing);
+      return left.length ? left : list.items;
+    }
+
+    function markOut(item) {
+      if (!state.noRepeat) return;
+      const list = getActiveList();
+      if (outItems(list).size >= list.items.length) state.out[list.id] = [];
+      (state.out[list.id] = state.out[list.id] || []).push(item.label);
+      // Con la otra pestaña de por medio, el objeto es otro: se busca el de esta lista.
+      showing = list.items.includes(item) ? item : list.items.find((it) => it.label === item.label) || null;
+    }
+
+    /** Al cerrar el premio: la que salió se va de la ruleta y, si era la última, otra ronda. */
+    function settleRound() {
+      const list = getActiveList();
+      showing = null;
+      if (state.noRepeat && list.items.length && outItems(list).size >= list.items.length) {
+        state.out[list.id] = [];
+        roundRestarted = true;
+        persistState(false);
+      }
+      renderAll();
+    }
+
+    function renderRound() {
+      const list = getActiveList();
+      const salieron = outItems(list).size;
+      noRepeatBox.checked = state.noRepeat;
+      newRoundBtn.hidden = !salieron;
+      roundLeft.textContent = salieron ? ` · quedan ${list.items.length - salieron} de ${list.items.length}`
+        : roundRestarted ? ' · salieron todas: empieza otra ronda' : '';
     }
 
     function getActiveParticipant() {
@@ -2021,6 +2284,11 @@
     const saveListBtn = document.getElementById('save-list-btn');
     const saveStatus = document.getElementById('save-status');
     const saveError = document.getElementById('save-error');
+    const cloudError = document.getElementById('cloud-error');
+    const noRepeatBox = document.getElementById('no-repeat');
+    const newRoundBtn = document.getElementById('new-round-btn');
+    const roundLeft = document.getElementById('round-left');
+    const cloudErrorText = document.getElementById('cloud-error-text');
     const minWarning = document.getElementById('min-warning');
 
     const addParticipantForm = document.getElementById('add-participant-form');
@@ -2813,10 +3081,10 @@
     // 8. RENDER DEL PANEL DE LISTAS
     // =========================================================
     function updateSpinAvailability() {
-      const canSpin = !isSpinning && getSegments().length >= 2;
+      const canSpin = !isSpinning && getActiveList().items.length >= 2;
       spinBtn.disabled = !canSpin;
       centerBtn.disabled = !canSpin;
-      minWarning.classList.toggle('visible', getSegments().length < 2);
+      minWarning.classList.toggle('visible', getActiveList().items.length < 2);
     }
 
     function setEditorDisabled(disabled) {
@@ -2827,6 +3095,8 @@
       addItemBtn.disabled = disabled;
       applyBulkBtn.disabled = disabled;
       saveListBtn.disabled = disabled;
+      noRepeatBox.disabled = disabled;
+      newRoundBtn.disabled = disabled;
       listsChips.querySelectorAll('button').forEach((b) => (b.disabled = disabled));
       itemsListEl.querySelectorAll('input, button').forEach((el) => (el.disabled = disabled));
     }
@@ -2834,7 +3104,9 @@
     function renderListsUI() {
       const active = getActiveList();
       activeListNameDisplay.textContent = active.name;
-      listNameInput.value = active.name;
+      // Escribiendo el nombre de ESTA lista no se le toca el casillero.
+      if (document.activeElement !== listNameInput || listNameInput.dataset.list !== active.id) listNameInput.value = active.name;
+      listNameInput.dataset.list = active.id;
       optionsCount.textContent = String(active.items.length);
 
       listsChips.innerHTML = '';
@@ -2854,7 +3126,9 @@
         chip.appendChild(countSpan);
         chip.addEventListener('click', () => {
           if (isSpinning || list.id === state.activeListId) return;
+          commitDraft();
           state.activeListId = list.id;
+          roundRestarted = false;
           persistState(false);
           resetResultCard();
           if (isBulkMode) syncBulkTextarea();
@@ -2863,10 +3137,13 @@
         listsChips.appendChild(chip);
       });
 
+      renderRound();
+      const out = outItems(active);
       itemsListEl.innerHTML = '';
       active.items.forEach((item, idx) => {
         const row = document.createElement('div');
-        row.className = 'item-row';
+        row.className = 'item-row' + (out.has(item) ? ' is-out' : '');
+        if (out.has(item)) row.title = 'Ya salió en esta ronda';
 
         const colorInput = document.createElement('input');
         colorInput.type = 'color';
@@ -2921,7 +3198,40 @@
     }
 
     function syncBulkTextarea() {
-      bulkTextarea.value = getActiveList().items.map((i) => i.label).join('\n');
+      bulkTextarea.value = bulkOriginal = getActiveList().items.map((i) => i.label).join('\n');
+    }
+
+    function bulkDirty() { return isBulkMode && bulkTextarea.value !== bulkOriginal; }
+
+    function applyBulkText() {
+      const lines = bulkTextarea.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const active = getActiveList();
+      active.items = lines.map((label, i) => ({
+        label: label.slice(0, 200),
+        color: (active.items[i] && active.items[i].color) || PALETTE[i % PALETTE.length]
+      }));
+      syncBulkTextarea();
+    }
+
+    /* 🔴 Lo escrito y todavía sin aplicar —el texto pegado, la opción sin «+ Agregar»— entra a
+       la lista ANTES de guardar, cambiar de lista o girar. Hasta el 29-dic-2026 «Guardar
+       cambios» decía «Guardado ✓» y lo perdía. Un cuadro vaciado no borra la lista. */
+    function commitDraft() {
+      if (bulkDirty() && bulkTextarea.value.trim()) applyBulkText();
+      const text = newItemInput.value.trim();
+      if (text) {
+        const active = getActiveList();
+        active.items.push({ label: text, color: PALETTE[active.items.length % PALETTE.length] });
+        newItemInput.value = '';
+        if (isBulkMode) syncBulkTextarea();
+      }
+    }
+
+    function closeBulk() {
+      isBulkMode = false;
+      singleModeEl.style.display = 'block';
+      bulkModeEl.classList.remove('open');
+      toggleBulkBtn.textContent = 'Pegar varias líneas';
     }
 
     function resetResultCard() {
@@ -2939,6 +3249,7 @@
 
     newListBtn.addEventListener('click', () => {
       if (isSpinning) return;
+      commitDraft();
       const num = state.lists.length + 1;
       const newList = {
         id: 'lista-' + Date.now(),
@@ -2973,8 +3284,11 @@
       const active = getActiveList();
       active.name = listNameInput.value.trim() || 'Sin nombre';
       listNameInput.value = active.name;
+      activeListNameDisplay.textContent = active.name;
+      const activeChip = listsChips.querySelector('.list-chip.active span:first-child');
+      if (activeChip) activeChip.textContent = active.name;
+      // 🔴 Sin volver a dibujar: esto corre con el clic a medio hacer y se llevaba el botón tocado.
       persistState(true);
-      renderListsUI();
     });
 
     deleteListBtn.addEventListener('click', () => {
@@ -2985,7 +3299,7 @@
         state.activeListId = state.lists[0].id;
         persistState(true);
         resetResultCard();
-        if (isBulkMode) syncBulkTextarea();
+        settleDraft(active.id);
         renderAll();
       });
     });
@@ -3012,36 +3326,55 @@
     });
 
     toggleBulkBtn.addEventListener('click', () => {
-      isBulkMode = !isBulkMode;
-      singleModeEl.style.display = isBulkMode ? 'none' : 'block';
-      bulkModeEl.classList.toggle('open', isBulkMode);
-      toggleBulkBtn.textContent = isBulkMode ? 'Volver a ítems' : 'Pegar varias líneas';
-      if (isBulkMode) {
+      if (isSpinning) return;
+      commitDraft();
+      if (isBulkMode) closeBulk();
+      else {
+        isBulkMode = true;
+        singleModeEl.style.display = 'none';
+        bulkModeEl.classList.add('open');
+        toggleBulkBtn.textContent = 'Volver a ítems';
         syncBulkTextarea();
         bulkTextarea.focus();
       }
+      persistState(true);
+      renderAll();
     });
 
     applyBulkBtn.addEventListener('click', () => {
       if (isSpinning) return;
-      const lines = bulkTextarea.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-      const active = getActiveList();
-      active.items = lines.map((label, i) => ({
-        label: label.slice(0, 200),
-        color: (active.items[i] && active.items[i].color) || PALETTE[i % PALETTE.length]
-      }));
+      applyBulkText();
+      closeBulk();
       persistState(true);
-      isBulkMode = false;
-      singleModeEl.style.display = 'block';
-      bulkModeEl.classList.remove('open');
-      toggleBulkBtn.textContent = 'Pegar varias líneas';
       renderAll();
     });
 
     saveListBtn.addEventListener('click', () => {
-      const active = getActiveList();
-      active.name = listNameInput.value.trim() || 'Sin nombre';
+      if (isSpinning) return;
+      getActiveList().name = listNameInput.value.trim() || 'Sin nombre';
+      commitDraft();
+      if (isBulkMode) closeBulk();
       persistState(true);
+      renderAll();
+      if (portal && pendingLists().length) cloudSync();   // tocó «Guardar»: sin esperar
+    });
+
+    document.getElementById('cloud-retry').addEventListener('click', cloudSync);
+    window.addEventListener('online', () => cloudSoon(0));
+
+    noRepeatBox.addEventListener('change', () => {
+      if (isSpinning) return;
+      state.noRepeat = noRepeatBox.checked;
+      state.out = {};
+      roundRestarted = false;
+      persistState(false);
+      renderAll();
+    });
+
+    newRoundBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      state.out[getActiveList().id] = [];
+      persistState(false);
       renderAll();
     });
 
@@ -3096,6 +3429,8 @@
     function closeWinModal() {
       winModalBackdrop.classList.remove('open');
       setBackgroundInert(false);
+      if (pendingSync) syncFromStorage();   // antes de guardar nada: la otra pestaña pudo cambiar algo
+      settleRound();
     }
 
     modalBoardBtn.addEventListener('click', () => {
@@ -3109,11 +3444,17 @@
     });
 
     modalUndoBtn.addEventListener('click', () => {
-      if (lastWinRecord) {
-        const p = state.participants.find((x) => x.id === lastWinRecord.participantId);
+      const win = lastWinRecord;
+      lastWinRecord = null;
+      winModalBackdrop.classList.remove('open');
+      if (pendingSync) syncFromStorage();
+      if (win) {
+        const p = state.participants.find((x) => x.id === win.participantId);
         if (p && p.wins.length > 0) p.wins.pop();
-        state.history = state.history.filter((h) => h.id !== lastWinRecord.historyId);
-        lastWinRecord = null;
+        state.history = state.history.filter((h) => h.id !== win.historyId);
+        const out = state.out[win.listId] || [];
+        const i = win.out ? out.lastIndexOf(win.label) : -1;
+        if (i >= 0) out.splice(i, 1);   // deshecho: vuelve a la ruleta
         persistState(false);
         renderParticipantsBoard();
       }
@@ -3125,8 +3466,11 @@
     });
 
     function spin() {
-      const segments = getSegments();
-      if (isSpinning || segments.length < 2) return;
+      if (isSpinning) return;
+      if (bulkDirty() || newItemInput.value.trim()) { commitDraft(); persistState(true); renderAll(); }
+      const segments = getSegments();   // con «No repetir», la última de la ronda gira sola
+      if (getActiveList().items.length < 2) return;
+      roundRestarted = false;
 
       // Si estamos en modo Participantes (ruleta chica), la agrandamos automáticamente al girar!
       if (viewMode === 'participants') {
@@ -3212,6 +3556,8 @@
           resultLabel.textContent = activeP ? `${activeP.name} ganó` : 'Resultado ganador';
           resultValue.textContent = winnerSeg.label;
 
+          markOut(winnerSeg);
+
           // Guardar premio en el participante y en el historial
           const historyId = 'h-' + Date.now();
           if (activeP) {
@@ -3233,11 +3579,12 @@
               time: timeStr
             });
             if (state.history.length > 60) state.history.pop();
-            lastWinRecord = { participantId: activeP.id, historyId };
+            lastWinRecord = { participantId: activeP.id, historyId, listId: state.activeListId, label: winnerSeg.label, out: state.noRepeat };
             persistState(false);
             renderParticipantsBoard();
           } else {
             lastWinRecord = null;
+            persistState(false);   // sin participantes también cuenta para la ronda
           }
 
           playWinSound();
@@ -3249,7 +3596,6 @@
             setEditorDisabled(false);
             renderTurnBanner();
             openWinModal(activeP, winnerSeg);
-            if (pendingSync) syncFromStorage();
           }, 420);
         }
       }
@@ -3399,7 +3745,12 @@
     resizeConfetti();
     syncHostPickerUI();
     setViewMode('wheel');
+    adoptOldLists();
+    try {   // lo de la primera versión también pasa una sola vez, a la primera persona
+      if (localStorage.getItem(LEGACY_KEY)) { writeLocal(); if (lastSaveOk) localStorage.removeItem(LEGACY_KEY); }
+    } catch (e) { /* sin almacenamiento */ }
     renderAll();
+    cloudSync();   // trae las de la cuenta y manda lo que quedó pendiente
     requestAnimationFrame(renderFlynnLoop);
   </script>
 </body>
