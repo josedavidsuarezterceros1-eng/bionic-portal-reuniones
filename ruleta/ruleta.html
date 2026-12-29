@@ -983,7 +983,24 @@
     .round-box label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
     .round-box input { width: 18px; height: 18px; accent-color: #0284c7; }
     .item-row.is-out { opacity: 0.5; }
-    .item-row.is-out .item-input { text-decoration: line-through; }
+    .item-row.is-out :is(.item-input, .item-text) { text-decoration: line-through; }
+    .item-text { flex: 1; min-width: 0; padding: 3px 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+    .item-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+
+    /* «Girar» sigue centrado: corrido, tapaba los nombres de los presentadores. */
+    @media (min-width: 721px) {
+      .workspace.view-wheel .controls { display: grid; grid-template-columns: 1fr auto 1fr; }
+      .workspace.view-wheel #spin-btn { grid-column: 2; }
+      .workspace.view-wheel #reset-btn { justify-self: start; white-space: nowrap; padding: 8px 12px; }
+    }
+
+    /* Las listas están cerradas: lo que cambia algo se ve recién con «Editar listas». */
+    .lists-panel:not(.editing) .only-edit, .lists-panel.editing .only-locked { display: none; }
+    .edit-actions { display: flex; gap: 8px; }
+    .edit-actions .btn-save { flex: 1; }
+    .btn-edit { width: 100%; border-radius: 12px; padding: 10px 14px; font-weight: 700; }
+    .editing-note { font-size: 0.82rem; font-weight: 600; color: var(--accent); }
+    .btn-ghost:disabled, .btn-new-list:disabled, .list-chip:disabled, .mode-tab:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .item-row {
       display: flex;
@@ -1651,6 +1668,7 @@
 
       <div class="controls">
         <button class="btn-spin" id="spin-btn" type="button">Girar Ruleta</button>
+        <button class="btn-ghost" id="reset-btn" type="button" aria-label="Reiniciar la ruleta">🔄 Reiniciar</button>
       </div>
 
       <div class="result-card" id="result-card" aria-live="polite">
@@ -1676,7 +1694,9 @@
 
       <div class="divider"></div>
 
-      <div>
+      <p class="editing-note only-edit">Está editando. Nada cambia hasta que toque «Guardar cambios».</p>
+
+      <div class="only-edit">
         <label class="field-label" for="list-name-input">Nombre de la lista</label>
         <div class="name-row">
           <input class="input-text" id="list-name-input" type="text" maxlength="40" placeholder="Ej: Premios Viernes" />
@@ -1687,16 +1707,15 @@
       <div>
         <div class="options-header">
           <span class="field-label" style="margin-bottom:0">Opciones (<span id="options-count">0</span>)</span>
-          <button class="btn-link" id="toggle-bulk-btn" type="button">Pegar varias líneas</button>
+          <button class="btn-link only-edit" id="toggle-bulk-btn" type="button">Pegar varias líneas</button>
         </div>
 
         <div class="round-box">
           <label><input type="checkbox" id="no-repeat" checked /> No repetir lo que ya salió</label>
-          <button class="btn-link" id="new-round-btn" type="button" hidden>Empezar otra ronda</button>
         </div>
 
         <div id="single-mode">
-          <div class="add-row">
+          <div class="add-row only-edit">
             <input class="input-text" id="new-item-input" type="text" maxlength="200" placeholder="Escriba una opción y Enter..." />
             <button class="btn-add" id="add-item-btn" type="button">+ Agregar</button>
           </div>
@@ -1711,7 +1730,11 @@
         <p class="warning-text" id="min-warning">Agregue al menos 2 opciones para poder girar la ruleta.</p>
       </div>
 
-      <button class="btn-save" id="save-list-btn" type="button">Guardar cambios</button>
+      <button class="btn-ghost btn-edit only-locked" id="edit-lists-btn" type="button">✏️ Editar listas</button>
+      <div class="edit-actions only-edit">
+        <button class="btn-ghost" id="cancel-edit-btn" type="button">Cancelar</button>
+        <button class="btn-save" id="save-list-btn" type="button">Guardar cambios</button>
+      </div>
     </aside>
 
     <!-- Tablero de Participantes y Premios (en modo Participantes) -->
@@ -1865,7 +1888,7 @@
     let applyTimer = null;
     let bulkOriginal = '';
     let showing = null;         // la que acaba de salir: sigue en la ruleta hasta cerrar el premio
-    let roundRestarted = false;
+    let roundRestarted = '';
     let viewMode = 'wheel'; // 'wheel' | 'participants'
     let currentAngle = 0;
     let isSpinning = false;
@@ -1876,6 +1899,7 @@
     let pointerTimeout = null;
     let saveToastTimeout = null;
     let isBulkMode = false;
+    let edit = null;   // la edición abierta: { list: copia de trabajo, start: su huella, isNew }
     let pendingPhotoDataUrl = null;
     let editingPhotoParticipantId = null;
     let lastWinRecord = null;
@@ -1939,7 +1963,8 @@
     /* ── Las listas en la cuenta ──
        Cada lista lleva `t` (versión: cuándo se cambió) y `s` (la última que confirmó el
        servidor). Pendiente = t > s. Una eliminada queda en state.deleted hasta confirmarse. */
-    function fingerprint(list) { return JSON.stringify([list.name, list.items]); }
+    function plainItems(list) { return list.items.map((i) => ({ label: i.label, color: i.color })); }
+    function fingerprint(list) { return JSON.stringify([list.name, plainItems(list)]); }
     function snapshot() { return new Map(state.lists.map((l) => [l.id, { f: fingerprint(l), t: l.t }])); }
     function nextVersion(prev) { return Math.max(Date.now(), (prev || 0) + 1); }
 
@@ -2046,13 +2071,9 @@
         applyTimer = setTimeout(() => applyCloud(r, sent), 700);
         return;
       }
-      const listId = state.activeListId;
       const changed = mergeCloud(r.listas || []);
       writeLocal();
-      if (changed) {
-        settleDraft(listId);
-        renderKeepingFocus();
-      }
+      if (changed) renderKeepingFocus();
       const malas = r.rechazadas || [];
       cloudError.hidden = !malas.length;
       if (malas.length) {
@@ -2093,16 +2114,7 @@
       known = snapshot();
       if (state.lists.some((l) => l.id === listId)) state.activeListId = listId;
       if (state.participants.some((p) => p.id === turnId)) state.activeParticipantId = turnId;
-      settleDraft(listId);
       renderKeepingFocus();
-    }
-
-    /* 🔴 Lo escrito sin aplicar es de la lista donde se escribió. Si esa ya no está (la eliminó
-       otro equipo), se descarta: en la siguiente lista pisaría sus opciones. */
-    function settleDraft(listId) {
-      const moved = state.activeListId !== listId;
-      if (moved) newItemInput.value = '';
-      if (isBulkMode && (moved || !bulkDirty())) syncBulkTextarea();
     }
 
     /** Redibuja sin sacar el cursor de la opción que se está escribiendo. */
@@ -2114,7 +2126,7 @@
       const listId = listNameInput.dataset.list;
       const from = text ? el.selectionStart : 0, to = text ? el.selectionEnd : 0;
       renderAll();
-      const again = text && listId === state.activeListId && itemsListEl.children[index];
+      const again = text && listId === getActiveList().id && itemsListEl.children[index];
       if (again) {
         const input = again.querySelector('.item-input');
         input.focus();
@@ -2125,8 +2137,10 @@
       if (e.key === STORAGE_KEY && e.newValue) syncFromStorage();
     });
 
+    /* Mientras se edita, la lista a la vista es la copia de trabajo: lo que llegue de la cuenta o
+       de otra pestaña no la toca, y nada de ella se guarda hasta «Guardar cambios». */
     function getActiveList() {
-      return state.lists.find((l) => l.id === state.activeListId) || state.lists[0];
+      return (edit && edit.list) || state.lists.find((l) => l.id === state.activeListId) || state.lists[0];
     }
 
     /* «No repetir lo que ya salió»: cada lista lleva los textos que salieron en su ronda. Se
@@ -2166,7 +2180,7 @@
       showing = null;
       if (state.noRepeat && list.items.length && outItems(list).size >= list.items.length) {
         state.out[list.id] = [];
-        roundRestarted = true;
+        roundRestarted = list.id;
         persistState(false);
       }
       renderAll();
@@ -2176,9 +2190,9 @@
       const list = getActiveList();
       const salieron = outItems(list).size;
       noRepeatBox.checked = state.noRepeat;
-      newRoundBtn.hidden = !salieron;
+      resetBtn.title = salieron ? 'Vuelven a la ruleta las que ya salieron' : 'Todavía no salió ninguna';
       roundLeft.textContent = salieron ? ` · quedan ${list.items.length - salieron} de ${list.items.length}`
-        : roundRestarted ? ' · salieron todas: empieza otra ronda' : '';
+        : roundRestarted === list.id ? ' · salieron todas: empieza otra ronda' : '';
     }
 
     function getActiveParticipant() {
@@ -2286,7 +2300,10 @@
     const saveError = document.getElementById('save-error');
     const cloudError = document.getElementById('cloud-error');
     const noRepeatBox = document.getElementById('no-repeat');
-    const newRoundBtn = document.getElementById('new-round-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const editListsBtn = document.getElementById('edit-lists-btn');
+    const cancelEditBtn = document.getElementById('cancel-edit-btn');
+    const listsPanel = document.getElementById('lists-panel');
     const roundLeft = document.getElementById('round-left');
     const cloudErrorText = document.getElementById('cloud-error-text');
     const minWarning = document.getElementById('min-warning');
@@ -2320,7 +2337,8 @@
     function setBackgroundInert(on) {
       document.querySelectorAll('.topbar, #workspace').forEach((el) => { el.inert = on; });
     }
-    function ask(text, yesLabel, action) {
+    function ask(text, yesLabel, action, noLabel = 'Cancelar') {
+      document.getElementById('ask-no').textContent = noLabel;
       askAction = action;
       askOrigin = document.activeElement;
       document.getElementById('ask-text').textContent = text;
@@ -3081,24 +3099,16 @@
     // 8. RENDER DEL PANEL DE LISTAS
     // =========================================================
     function updateSpinAvailability() {
-      const canSpin = !isSpinning && getActiveList().items.length >= 2;
+      const canSpin = !isSpinning && getActiveList().items.length >= 2 && !edit;
       spinBtn.disabled = !canSpin;
       centerBtn.disabled = !canSpin;
       minWarning.classList.toggle('visible', getActiveList().items.length < 2);
-    }
-
-    function setEditorDisabled(disabled) {
-      newListBtn.disabled = disabled;
-      listNameInput.disabled = disabled;
-      deleteListBtn.disabled = disabled || state.lists.length <= 1;
-      newItemInput.disabled = disabled;
-      addItemBtn.disabled = disabled;
-      applyBulkBtn.disabled = disabled;
-      saveListBtn.disabled = disabled;
-      noRepeatBox.disabled = disabled;
-      newRoundBtn.disabled = disabled;
-      listsChips.querySelectorAll('button').forEach((b) => (b.disabled = disabled));
-      itemsListEl.querySelectorAll('input, button').forEach((el) => (el.disabled = disabled));
+      resetBtn.disabled = isSpinning || !!edit || !outItems(getActiveList()).size;
+      editListsBtn.disabled = isSpinning;
+      // Editando no se cambia de lista ni de vista: primero se guarda o se cancela.
+      noRepeatBox.disabled = newListBtn.disabled = tabParticipants.disabled = togglePanelBtn.disabled = isSpinning || !!edit;
+      listsChips.querySelectorAll('button').forEach((b) => (b.disabled = isSpinning || !!edit));
+      deleteListBtn.disabled = !edit || edit.isNew || state.lists.length <= 1;
     }
 
     function renderListsUI() {
@@ -3108,6 +3118,7 @@
       if (document.activeElement !== listNameInput || listNameInput.dataset.list !== active.id) listNameInput.value = active.name;
       listNameInput.dataset.list = active.id;
       optionsCount.textContent = String(active.items.length);
+      listsPanel.classList.toggle('editing', !!edit);
 
       listsChips.innerHTML = '';
       state.lists.forEach((list) => {
@@ -3125,13 +3136,11 @@
         chip.appendChild(titleSpan);
         chip.appendChild(countSpan);
         chip.addEventListener('click', () => {
-          if (isSpinning || list.id === state.activeListId) return;
-          commitDraft();
+          if (isSpinning || edit || list.id === state.activeListId) return;
           state.activeListId = list.id;
-          roundRestarted = false;
+          roundRestarted = '';
           persistState(false);
           resetResultCard();
-          if (isBulkMode) syncBulkTextarea();
           renderAll();
         });
         listsChips.appendChild(chip);
@@ -3145,6 +3154,18 @@
         row.className = 'item-row' + (out.has(item) ? ' is-out' : '');
         if (out.has(item)) row.title = 'Ya salió en esta ronda';
 
+        if (!edit) {   // cerrada: se lee y nada más
+          const dot = document.createElement('span');
+          dot.className = 'item-dot';
+          dot.style.background = item.color;
+          const text = document.createElement('span');
+          text.className = 'item-text';
+          text.textContent = item.label;
+          row.append(dot, text);
+          itemsListEl.appendChild(row);
+          return;
+        }
+
         const colorInput = document.createElement('input');
         colorInput.type = 'color';
         colorInput.className = 'item-color';
@@ -3152,7 +3173,6 @@
         colorInput.title = 'Cambiar color';
         colorInput.addEventListener('input', (e) => {
           item.color = e.target.value;
-          persistState(false);
           drawWheel();
         });
 
@@ -3164,7 +3184,6 @@
         textInput.title = item.label;
         textInput.addEventListener('input', (e) => {
           item.label = e.target.value;
-          persistState(false);
           drawWheel();
         });
         textInput.addEventListener('blur', () => {
@@ -3173,7 +3192,6 @@
             textInput.value = item.label;
             drawWheel();
           }
-          persistState(true);
         });
 
         const delBtn = document.createElement('button');
@@ -3181,9 +3199,7 @@
         delBtn.className = 'item-remove';
         delBtn.textContent = '×';
         delBtn.addEventListener('click', () => {
-          if (isSpinning) return;
           active.items.splice(idx, 1);
-          persistState(true);
           renderAll();
         });
 
@@ -3193,7 +3209,6 @@
         itemsListEl.appendChild(row);
       });
 
-      deleteListBtn.disabled = isSpinning || state.lists.length <= 1;
       updateSpinAvailability();
     }
 
@@ -3206,15 +3221,19 @@
     function applyBulkText() {
       const lines = bulkTextarea.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       const active = getActiveList();
-      active.items = lines.map((label, i) => ({
-        label: label.slice(0, 200),
-        color: (active.items[i] && active.items[i].color) || PALETTE[i % PALETTE.length]
-      }));
+      const antes = active.items.slice();
+      active.items = lines.map((linea, i) => {
+        const label = linea.slice(0, 200);
+        const j = antes.findIndex((x) => x && x.label === label);
+        const item = { label, color: (active.items[i] && active.items[i].color) || PALETTE[i % PALETTE.length] };
+        if (j >= 0) { item.was = antes[j].was; antes[j] = null; }   // la misma, aunque ya se le corrigiera el texto
+        return item;
+      });
       syncBulkTextarea();
     }
 
     /* 🔴 Lo escrito y todavía sin aplicar —el texto pegado, la opción sin «+ Agregar»— entra a
-       la lista ANTES de guardar, cambiar de lista o girar. Hasta el 29-dic-2026 «Guardar
+       la lista ANTES de guardar. Hasta el 29-dic-2026 «Guardar
        cambios» decía «Guardado ✓» y lo perdía. Un cuadro vaciado no borra la lista. */
     function commitDraft() {
       if (bulkDirty() && bulkTextarea.value.trim()) applyBulkText();
@@ -3247,26 +3266,68 @@
       drawWheel();
     }
 
-    newListBtn.addEventListener('click', () => {
-      if (isSpinning) return;
-      commitDraft();
-      const num = state.lists.length + 1;
-      const newList = {
-        id: 'lista-' + Date.now(),
-        name: `Nueva lista ${num}`,
-        items: [
-          { label: 'Opción 1', color: PALETTE[0] },
-          { label: 'Opción 2', color: PALETTE[1] },
-          { label: 'Opción 3', color: PALETTE[2] },
-          { label: 'Opción 4', color: PALETTE[3] }
-        ]
-      };
-      state.lists.unshift(newList);
-      state.activeListId = newList.id;
-      persistState(true);
-      resetResultCard();
-      if (isBulkMode) syncBulkTextarea();
+    /* ── Editar ── */
+    function openEdit(list, isNew) {
+      // `was`: cómo se llamaba la opción al abrir. Así, corregir un texto no cuenta como quitarla.
+      const copia = { id: list.id, name: list.name, items: list.items.map((i) => ({ label: i.label, color: i.color, was: i.label })) };
+      edit = { list: copia, start: fingerprint(copia), isNew };
       renderAll();
+    }
+
+    function closeEdit() {
+      edit = null;
+      newItemInput.value = '';
+      if (isBulkMode) closeBulk();
+      renderAll();
+    }
+
+    /** Las opciones de la lista guardada que ya no están en la edición. */
+    function removedOptions() {
+      const vieja = state.lists.find((l) => l.id === edit.list.id);
+      const quedan = edit.list.items.map((i) => i.was || i.label);
+      return (vieja ? vieja.items : []).map((i) => i.label).filter((label) => {
+        const i = quedan.indexOf(label);
+        if (i >= 0) quedan.splice(i, 1);
+        return i < 0;
+      });
+    }
+
+    function saveEdit() {
+      const { list } = edit;
+      const items = plainItems(list);
+      let real = state.lists.find((l) => l.id === list.id);
+      if (!real) {   // nueva, o la eliminó otro equipo mientras se editaba: queda como lista propia
+        real = { id: 'lista-' + Date.now() };
+        state.lists.unshift(real);
+        resetResultCard();
+      }
+      real.name = list.name;
+      real.items = items;
+      state.activeListId = real.id;
+      persistState(true);
+      closeEdit();
+      if (portal && pendingLists().length) cloudSync();   // tocó «Guardar»: sin esperar
+    }
+
+    editListsBtn.addEventListener('click', () => {
+      if (isSpinning || edit) return;
+      openEdit(getActiveList(), false);
+      listNameInput.focus();
+    });
+
+    cancelEditBtn.addEventListener('click', () => {
+      const cambio = fingerprint(edit.list) !== edit.start || bulkDirty() || newItemInput.value.trim();
+      if (!cambio) { closeEdit(); return; }
+      ask('¿Descartar lo que cambió? La lista queda como estaba.', 'Sí, descartar', closeEdit, 'Seguir editando');
+    });
+
+    newListBtn.addEventListener('click', () => {
+      if (isSpinning || edit) return;
+      openEdit({
+        id: 'lista-' + Date.now(),
+        name: `Nueva lista ${state.lists.length + 1}`,
+        items: [1, 2, 3, 4].map((n) => ({ label: `Opción ${n}`, color: PALETTE[n - 1] }))
+      }, true);
       listNameInput.focus();
       listNameInput.select();
     });
@@ -3277,10 +3338,10 @@
       activeListNameDisplay.textContent = active.name;
       const activeChip = listsChips.querySelector('.list-chip.active span:first-child');
       if (activeChip) activeChip.textContent = active.name;
-      persistState(false);
     });
 
     listNameInput.addEventListener('blur', () => {
+      if (!edit) return;
       const active = getActiveList();
       active.name = listNameInput.value.trim() || 'Sin nombre';
       listNameInput.value = active.name;
@@ -3288,30 +3349,27 @@
       const activeChip = listsChips.querySelector('.list-chip.active span:first-child');
       if (activeChip) activeChip.textContent = active.name;
       // 🔴 Sin volver a dibujar: esto corre con el clic a medio hacer y se llevaba el botón tocado.
-      persistState(true);
     });
 
     deleteListBtn.addEventListener('click', () => {
-      if (isSpinning || state.lists.length <= 1) return;
-      const active = getActiveList();
-      ask(`¿Eliminar la lista «${active.name}»?`, 'Sí, eliminar', () => {
-        state.lists = state.lists.filter((l) => l.id !== active.id);
+      const { id } = edit.list;
+      const name = (state.lists.find((l) => l.id === id) || edit.list).name;
+      ask(`¿Eliminar la lista «${name}»? Se pierden sus opciones.`, 'Sí, eliminar', () => {
+        const quedan = state.lists.filter((l) => l.id !== id);
+        if (quedan.length) state.lists = quedan;
         state.activeListId = state.lists[0].id;
         persistState(true);
         resetResultCard();
-        settleDraft(active.id);
-        renderAll();
+        closeEdit();
       });
     });
 
     function addNewItem() {
-      if (isSpinning) return;
       const text = newItemInput.value.trim();
       if (!text) return;
       const active = getActiveList();
       active.items.push({ label: text, color: PALETTE[active.items.length % PALETTE.length] });
       newItemInput.value = '';
-      persistState(true);
       renderAll();
       itemsListEl.scrollTop = itemsListEl.scrollHeight;
       newItemInput.focus();
@@ -3326,7 +3384,6 @@
     });
 
     toggleBulkBtn.addEventListener('click', () => {
-      if (isSpinning) return;
       commitDraft();
       if (isBulkMode) closeBulk();
       else {
@@ -3337,26 +3394,23 @@
         syncBulkTextarea();
         bulkTextarea.focus();
       }
-      persistState(true);
       renderAll();
     });
 
     applyBulkBtn.addEventListener('click', () => {
-      if (isSpinning) return;
       applyBulkText();
       closeBulk();
-      persistState(true);
       renderAll();
     });
 
     saveListBtn.addEventListener('click', () => {
-      if (isSpinning) return;
-      getActiveList().name = listNameInput.value.trim() || 'Sin nombre';
+      edit.list.name = listNameInput.value.trim() || 'Sin nombre';
       commitDraft();
-      if (isBulkMode) closeBulk();
-      persistState(true);
+      const quita = removedOptions();
+      if (!quita.length) { saveEdit(); return; }
+      const cuales = quita.slice(0, 5).map((x) => `«${x.slice(0, 40)}»`).join(', ') + (quita.length > 5 ? ` y ${quita.length - 5} más` : '');
       renderAll();
-      if (portal && pendingLists().length) cloudSync();   // tocó «Guardar»: sin esperar
+      ask(`Va a quitar ${quita.length === 1 ? '1 opción' : quita.length + ' opciones'}: ${cuales}. ¿Seguro?`, 'Sí, guardar', saveEdit, 'Seguir editando');
     });
 
     document.getElementById('cloud-retry').addEventListener('click', cloudSync);
@@ -3366,16 +3420,21 @@
       if (isSpinning) return;
       state.noRepeat = noRepeatBox.checked;
       state.out = {};
-      roundRestarted = false;
+      roundRestarted = '';
       persistState(false);
       renderAll();
     });
 
-    newRoundBtn.addEventListener('click', () => {
-      if (isSpinning) return;
-      state.out[getActiveList().id] = [];
-      persistState(false);
-      renderAll();
+    resetBtn.addEventListener('click', () => {
+      if (isSpinning || edit) return;
+      const { id } = getActiveList();   // con la pregunta abierta, otro equipo pudo eliminarla
+      ask('¿Reiniciar la ruleta? Vuelven a entrar todas las que ya salieron. Los premios ganados no se borran.', 'Sí, reiniciar', () => {
+        state.out[id] = [];
+        roundRestarted = '';
+        persistState(false);
+        resetResultCard();
+        renderAll();
+      });
     });
 
     togglePanelBtn.addEventListener('click', () => {
@@ -3466,11 +3525,10 @@
     });
 
     function spin() {
-      if (isSpinning) return;
-      if (bulkDirty() || newItemInput.value.trim()) { commitDraft(); persistState(true); renderAll(); }
+      if (isSpinning || edit) return;
       const segments = getSegments();   // con «No repetir», la última de la ronda gira sola
       if (getActiveList().items.length < 2) return;
-      roundRestarted = false;
+      roundRestarted = '';
 
       // Si estamos en modo Participantes (ruleta chica), la agrandamos automáticamente al girar!
       if (viewMode === 'participants') {
@@ -3481,7 +3539,6 @@
       isSpinning = true;
       document.body.classList.add('focus-spin');
       updateSpinAvailability();
-      setEditorDisabled(true);
       nextParticipantBtn.disabled = true;
 
       const activeP = getActiveParticipant();
@@ -3593,7 +3650,6 @@
           setTimeout(() => {
             isSpinning = false;
             updateSpinAvailability();
-            setEditorDisabled(false);
             renderTurnBanner();
             openWinModal(activeP, winnerSeg);
           }, 420);
