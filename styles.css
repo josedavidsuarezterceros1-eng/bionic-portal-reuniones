@@ -2824,6 +2824,8 @@ tbody tr:hover { background: var(--surface); }
   margin: 0;
 }
 .cal-ayuda { font-size: 13px; color: var(--txt-dim); margin: -2px 0 4px; }
+#calReuForm .cal-ayuda { margin: 12px 0 4px; line-height: 1.45; }
+.cal-reemplaza { color: var(--txt-verde); font-weight: 600; }
 .cal-vacio { color: var(--txt-mute); font-size: 13.5px; }
 
 .cal-lista { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

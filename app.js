@@ -87,6 +87,7 @@ var Cfg = (function () {
     POLL_FUERA_MS: 15000,    // el anfitrión, fuera del horario y sin festejo
     POLL_PARTICIPANTE_MS: 15000, // quien no conduce, con la pestaña a la vista
     ASIS_PING_MS: 60000,     // un latido por minuto con la cámara encendida
+    ASIS_ESPERA_MS: 180000,  // en una sala que no toma asistencia: por si pasa a tomarla
 
     url: function () {
       try { return localStorage.getItem(LLAVE_API) || this.URL_POR_DEFECTO; }
@@ -1411,6 +1412,7 @@ var Sala = (function () {
     // el título de la sala ANTERIOR unos segundos, que es peor que no decir nada.
     UI.id('salaTitulo').textContent = 'Cargando…';
     UI.id('salaManager').textContent = '';
+    UI.id('asistenciaCuerpo').innerHTML = '';   // el «no registra asistencia» era de la sala anterior
     S.ultimoDestape = null;
     // ⚠️ La asistencia se cuenta POR SALA. Sin este reset, quien pasa de una sala
     // a otra arrastra el "ya validada" de la anterior y su asistencia a la segunda
@@ -1505,18 +1507,23 @@ var Sala = (function () {
    * admite 30 ejecuciones simultáneas. El portal se pone lento y empieza a fallar
    * justo cuando más se lo usa, y el motivo no se ve por ningún lado.
    */
-  var enVuelo = false;
+  /*
+   * 🔴 Por VISITA (31-dic-2026), igual que el latido: con una sola marca para todas las salas,
+   * la consulta de la sala anterior frenaba la de la nueva y su respuesta la devolvía a ella
+   * (`aplicar` escribe `S.sala`), así que la asistencia se seguía contando en la sala equivocada.
+   */
+  var enVuelo = 0;   // la visita cuya consulta está viajando (0 = ninguna)
 
   function poll() {
-    if (!S.sala || enVuelo) return;
+    if (!S.sala || enVuelo === S.visita) return;
     // El participante con la pestaña escondida no pregunta: está en Meet y su pantalla
     // no muestra el festejo. La cadena se corta acá y la reanuda `alVolverAlFrente`.
     if (document.hidden && S.estado && !S.estado.soyAnfitrion) return;
-    enVuelo = true;
+    var visita = enVuelo = S.visita;
     var t0 = Date.now(), gen = S.genMando;
     API.get({ accion: 'estadoSala', token: Sesion.token, salaId: S.sala.id })
       .then(function (r) {
-        if (!S.sala) return;
+        if (visita !== S.visita) return;   // salió de esa sala: su estado no es el de esta
         if (!r || !r.ok) { avisarCaida((r && r.message) || 'No se pudo leer la sala.'); return; }
         medirViaje(Date.now() - t0);
         avisarRecuperada();
@@ -1524,10 +1531,10 @@ var Sala = (function () {
         if (respuestaVieja(r)) return;
         aplicar(r);
       })
-      .catch(function (e) { if (S.sala) avisarCaida(e.message || 'Error de conexión.'); })
+      .catch(function (e) { if (visita === S.visita) avisarCaida(e.message || 'Error de conexión.'); })
       .then(function () {
-        enVuelo = false;
-        if (!S.sala) return;
+        if (enVuelo === visita) enVuelo = 0;
+        if (visita !== S.visita) return;               // la sala nueva tiene su propia cadena
         clearTimeout(S.timerPoll);                     // por si quedó alguno vivo
         S.timerPoll = setTimeout(poll, cadencia());
       });
@@ -1580,10 +1587,11 @@ var Sala = (function () {
    */
   function consultarAparte() {
     if (!S.sala) return Promise.resolve();
-    var salaId = S.sala.id, t0 = Date.now(), gen = S.genMando;
-    return API.get({ accion: 'estadoSala', token: Sesion.token, salaId: salaId })
+    // 🔴 La VISITA y no la sala: quien sale y vuelve a la misma sala tiene todavía viajando lo de antes.
+    var visita = S.visita, t0 = Date.now(), gen = S.genMando;
+    return API.get({ accion: 'estadoSala', token: Sesion.token, salaId: S.sala.id })
       .then(function (r) {
-        if (!S.sala || S.sala.id !== salaId || !r || !r.ok) return;
+        if (visita !== S.visita || !r || !r.ok) return;
         medirViaje(Date.now() - t0);
         if (gen !== S.genMando) return;
         if (respuestaVieja(r)) return;
@@ -1626,7 +1634,7 @@ var Sala = (function () {
    */
   function refrescarTrasCambio() {
     S.genMando++;
-    if (enVuelo) consultarAparte();
+    if (enVuelo === S.visita) consultarAparte();
     else pollYa();
   }
 
@@ -1786,6 +1794,16 @@ var Sala = (function () {
       S.asisTarde = !!r.asistencia.tarde;
       if (S.asisFaltan == null && r.asistencia.faltanMin != null) {
         S.asisFaltan = r.asistencia.faltanMin;
+      }
+      /*
+       * 🔴 La sala pasó a tomar asistencia con la persona YA adentro (31-dic-2026): el
+       * Director canceló la de ingreso y esta la reemplaza. El latido estaba cortado
+       * (`noCuenta`) y nadie va a volver a tocar «Entrar»: sin esto no se le contaría nunca.
+       */
+      if (r.asistencia.cuenta === true && S.asisNoCuenta) {
+        S.asisNoCuenta = '';
+        S.asisFaltan = null;
+        arrancarLatido();
       }
     }
 
@@ -1984,7 +2002,8 @@ var Sala = (function () {
           Date.now() - S.destapeUltimo >= 600) {
         S.destapeEnVuelo++;
         S.destapeUltimo = Date.now();
-        consultarAparte().then(function () { S.destapeEnVuelo = Math.max(0, S.destapeEnVuelo - 1); });
+        var visita = S.visita;   // al entrar a otra sala la cuenta empieza de nuevo
+        consultarAparte().then(function () { if (visita === S.visita) S.destapeEnVuelo = Math.max(0, S.destapeEnVuelo - 1); });
       }
       return;
     }
@@ -2779,9 +2798,10 @@ var Sala = (function () {
 
   function pedirVerif() {
     if (!S.sala) return;
+    var visita = S.visita;
     API.get({ accion: 'miVerificacion', token: Sesion.token })
       .then(function (r) {
-        if (!r || !r.ok || !S.sala) return;
+        if (visita !== S.visita || !r || !r.ok) return;   // de otra visita, y quizás de otra PERSONA (computadora compartida)
         S.verif = r.verif;
         renderAsistencia();
       })
@@ -2801,11 +2821,15 @@ var Sala = (function () {
      */
     var asisE = S.estado.asistencia || {};
     if (asisE.cuenta === false || S.asisNoCuenta) {
+      // Se canceló y otra la reemplaza (31-dic-2026): se le dice a cuál tiene que ir.
+      var otra = S.estado.sala.hoyCambio && S.estado.sala.hoyCambio.reemplazo;
       cont.innerHTML = '<div class="aviso aviso-info">' +
         '<span class="material-symbols-rounded">info</span>' +
         '<span><strong>Esta reunión no registra asistencia</strong><br>' +
-        'La asistencia es la de las reuniones de ingreso' +
-        (asisE.ingresoHora ? ' (en este turno, la de las ' + UI.esc(asisE.ingresoHora) + ')' : '') +
+        (otra && otra.nombre
+          ? 'Se canceló hoy. Su asistencia se toma en «' + UI.esc(otra.nombre) + '», a las ' + UI.esc(otra.hora || '')
+          : 'La asistencia es la de las reuniones de ingreso' +
+            (asisE.ingresoHora ? ' (en este turno, la de las ' + UI.esc(asisE.ingresoHora) + ')' : '')) +
         '.</span></div>' + verifHtml();
       return;
     }
@@ -3138,22 +3162,22 @@ var Sala = (function () {
     };
     aplicar(local);
 
-    var salaId = S.sala.id;
-    API.post({ accion: 'iniciarRonda', token: Sesion.token, salaId: salaId })
+    var visita = S.visita;   // la visita y no la sala: ver `consultarAparte`
+    API.post({ accion: 'iniciarRonda', token: Sesion.token, salaId: S.sala.id })
       .then(function (r) {
-        if (!S.sala || S.sala.id !== salaId) return;
+        if (visita !== S.visita) return;
         if (!r || !r.ok) throw new Error((r && r.message) || 'No se pudo pedir producción.');
         var est = copiaEstado(S.estado);
         est.ronda = r.ronda;
         if (!respuestaVieja(est)) aplicar(est);
       })
       .catch(function (e) {
-        if (!S.sala || S.sala.id !== salaId) return;
+        if (visita !== S.visita) return;
         S.ignorarRonda = null;
         if (S.estado && S.estado.ronda && S.estado.ronda.provisional) aplicar(antes);
         UI.toast((e && e.message) || 'Error de conexión.', 'error');
       })
-      .then(function () { S.pidiendo = false; pollYa(); });
+      .then(function () { if (visita === S.visita) { S.pidiendo = false; pollYa(); } });
   }
 
   /** Copia superficial del estado de la sala: lo justo para cambiarle la ronda. */
@@ -3172,10 +3196,10 @@ var Sala = (function () {
     S.pidiendo = true;
     S.cargandoPozo = true;
     renderEscenario();
-    var salaId = S.sala.id;
-    API.post({ accion: 'cargarPozo', token: Sesion.token, salaId: salaId })
+    var visita = S.visita;   // la visita y no la sala: ver `consultarAparte`
+    API.post({ accion: 'cargarPozo', token: Sesion.token, salaId: S.sala.id })
       .then(function (r) {
-        if (!S.sala || S.sala.id !== salaId) return;
+        if (visita !== S.visita) return;
         if (!r || !r.ok) throw new Error((r && r.message) || 'No se pudo cargar el pozo.');
         UI.toast('Pozo cargado.', 'ok');
         var est = copiaEstado(S.estado);
@@ -3183,13 +3207,14 @@ var Sala = (function () {
         if (!respuestaVieja(est)) aplicar(est);
       })
       .catch(function (e) {
-        if (!S.sala || S.sala.id !== salaId) return;
+        if (visita !== S.visita) return;
         UI.toast((e && e.message) || 'Error de conexión.', 'error');
       })
       .then(function () {
+        if (visita !== S.visita) return;
         S.pidiendo = false;
         S.cargandoPozo = false;
-        if (S.sala) renderEscenario();
+        renderEscenario();
       });
   }
 
@@ -3240,13 +3265,24 @@ var Sala = (function () {
    */
   function alEntrarAReunion(entro) {
     S.enReunion = !!entro;
+    arrancarLatido();
+    render();
+  }
+
+  /** El primer latido ya, y después uno por minuto. Solo si dijo que entró y falta registrarla. */
+  function arrancarLatido() {
     clearInterval(S.timerAsis);
     S.timerAsis = null;
     if (S.enReunion && !S.asisValidada) {
       latirAsistencia();
-      S.timerAsis = setInterval(latirAsistencia, Cfg.ASIS_PING_MS);
+      ritmoLatido(Cfg.ASIS_PING_MS);
     }
-    render();
+  }
+
+  /** Cada cuánto late. No manda ninguno en el acto. */
+  function ritmoLatido(ms) {
+    clearInterval(S.timerAsis);
+    S.timerAsis = (S.enReunion && !S.asisValidada) ? setInterval(latirAsistencia, ms) : null;
   }
 
   /*
@@ -3255,12 +3291,16 @@ var Sala = (function () {
    * la asistencia se validaría un minuto antes, o quedaría la fila duplicada en la
    * planilla. No es grave, pero una persona listada dos veces en el control de
    * asistencia es justo el tipo de cosa que después hay que explicar.
+   *
+   * 🔴 Por VISITA (31-dic-2026): quien toca la reunión cancelada y se pasa enseguida a la
+   * que la reemplaza tiene todavía viajando el latido de la primera. Con una sola marca
+   * para todas las salas, ese latido frenaba el de la nueva y su respuesta le apagaba el conteo.
    */
-  var latiendo = false;
+  var latiendo = 0;   // la visita cuyo latido está viajando (0 = ninguno)
 
   function latirAsistencia() {
-    if (!S.sala || latiendo) return;
-    latiendo = true;
+    if (!S.sala || latiendo === S.visita) return;
+    var visita = latiendo = S.visita;
     /*
      * ⚠️ Se manda `enReunion` Y `camaraActiva` con el mismo valor, a propósito.
      *
@@ -3274,18 +3314,27 @@ var Sala = (function () {
     API.post({ accion: 'pingAsistencia', token: Sesion.token, salaId: S.sala.id,
                enReunion: S.enReunion, camaraActiva: S.enReunion })
       .then(function (r) {
+        if (visita !== S.visita) return;   // ya está en otra sala: su latido no toca a esta
         if (!r || !r.ok) return;
         /*
-         * Esta reunión no es la de ingreso (oct 2026): el servidor no cuenta nada. Se
-         * corta el latido —seguir mandándolo sería un viaje por minuto para nada— y el
+         * Esta reunión no es la de ingreso (oct 2026): el servidor no cuenta nada y el
          * panel lo explica (`renderAsistencia`).
+         * 🔴 El latido se ESPACIA, no se corta (31-dic-2026): el Director puede hacer que
+         * esta reunión reemplace a la de ingreso con la gente ya adentro, y con la pestaña
+         * escondida —todos están mirando Meet— el sondeo no corre: nadie más se enteraría.
          */
         if (r.noCuenta) {
           S.asisNoCuenta = r.motivo || 'Esta reunión no registra asistencia.';
-          clearInterval(S.timerAsis); S.timerAsis = null;
+          ritmoLatido(Cfg.ASIS_ESPERA_MS);
           renderAsistencia();
           return;
         }
+        if (S.asisNoCuenta) {   // pasó a tomar asistencia, y este latido ya contó
+          S.asisNoCuenta = '';
+          ritmoLatido(Cfg.ASIS_PING_MS);
+        }
+        // Contó: el panel no puede seguir diciendo que esta reunión no registra (con el Portal escondido no hay sondeo).
+        if (S.estado && S.estado.asistencia) S.estado.asistencia.cuenta = true;
         S.asisFaltan = (r.faltanMin != null) ? r.faltanMin : r.faltan;
         // La hora de ingreso y la puntualidad las decide el SERVIDOR; acá solo
         // se guardan para pintarlas. Ver `renderAsistencia`.
@@ -3307,7 +3356,7 @@ var Sala = (function () {
         renderAsistencia();
       })
       .catch(function () {})
-      .then(function () { latiendo = false; });
+      .then(function () { if (latiendo === visita) latiendo = 0; });
   }
 
   /* ── festejo ───────────────────────────────────────────────────────── */
@@ -3604,6 +3653,8 @@ var Dashboard = (function () {
         if (hcTipo === 'cancelada') {
           hcTxt = 'Cancelada hoy' + (Array.isArray(hc.extras) && hc.extras.length
             ? ' · Extra a las ' + hc.extras.join(', ') : '');
+          // A cuál tiene que ir: la extra que la reemplaza para quien mira (31-dic-2026).
+          if (hc.reemplazo && hc.reemplazo.nombre) hcTxt += ' · vaya a «' + hc.reemplazo.nombre + '», ' + (hc.reemplazo.hora || '');
         } else if (hcTipo === 'movida') {
           hcTxt = 'Hoy a las ' + (hc.hora || '') + (Array.isArray(hc.extras) && hc.extras.length
             ? ' · Extra a las ' + hc.extras.join(', ') : '');
@@ -3612,6 +3663,8 @@ var Dashboard = (function () {
             ? 'Hoy hay extras a las ' + hc.extras.join(' y ')
             : 'Hoy hay una extra a las ' + (hc.hora || (hc.extras && hc.extras[0]) || '');
         }
+        // Esa extra ES hoy su reunión de ingreso (el servidor lo decide por persona).
+        if (hc.ingreso === true) hcTxt += ' · toma asistencia';
         if (hcTxt) {
           var hcIco = hcTipo === 'cancelada'
             ? '<span class="material-symbols-rounded">event_busy</span>'
@@ -3706,11 +3759,12 @@ var Dashboard = (function () {
         if (url) window.open(url, '_blank', 'noopener');
         App.irASala(c.getAttribute('data-sala'));
         /*
-         * Solo una reunión de INGRESO arranca el conteo (oct 2026). Si igual lo
-         * arrancara, el servidor lo rechaza (`noCuenta`): quien decide es él, esto
-         * solo ahorra un viaje y un cartel que diga «contando» para nada.
+         * Se avisa SIEMPRE que entró, también en una reunión que no es de ingreso: quien
+         * decide si cuenta es el servidor (`noCuenta` corta el latido en el primero). Hasta
+         * el 31-dic-2026 ese viaje se ahorraba, y quien ya estaba adentro cuando el Director
+         * la hacía reemplazar a la de ingreso no quedaba registrado, o quedaba tarde.
          */
-        if (url && c.getAttribute('data-cuenta') !== '0') Sala.alEntrarAReunion(true);
+        if (url) Sala.alEntrarAReunion(true);
       };
     });
 
@@ -3816,7 +3870,7 @@ var Equipo = (function () {
   // pend = tildes sin mandar · envio = la tanda en viaje · antes = cómo estaba cada fila (para revertir)
   function nuevo(cont) { return { cont: cont, d: null, abierto: {}, modo: {}, plegado: {}, pend: {}, envio: null, antes: {}, borrador: {} }; }
   var CTX = { sala: nuevo('equipoLista'), asis: nuevo('verifTabla') };
-  var SALA = { pestana: 'equipo', timer: null, timerProd: null, pidiendo: false, prod: null, prodError: '' };
+  var SALA = { pestana: 'equipo', timer: null, timerProd: null, visita: 1, pidiendo: 0, prod: null, prodError: '' };
 
   /*
    * ⚠️ `situacion` y `medido` llegan desde el paso 4. Con un backend anterior (se
@@ -4557,22 +4611,26 @@ var Equipo = (function () {
 
   function cargarSala() {
     // Una consulta a la vez: con la planilla lenta, dos en vuelo pintarían en desorden.
-    if (SALA.pidiendo) return;
-    SALA.pidiendo = true;
+    // 🔴 Por VISITA (31-dic-2026): lo que llega después de salir no pinta nada ni prende el refresco de la
+    // producción, y en una computadora compartida no le muestra a uno el equipo de otro.
+    if (SALA.pidiendo === SALA.visita) return;
+    var v = SALA.pidiendo = SALA.visita;
     API.get({ accion: 'verificacion', token: Sesion.token })
-      .then(pintarSala)
+      .then(function (r) { if (v === SALA.visita) pintarSala(r); })
       .catch(function () { /* se reintenta en el próximo refresco */ })
-      .then(function () { SALA.pidiendo = false; });
+      .then(function () { if (SALA.pidiendo === v) SALA.pidiendo = 0; });
   }
 
   function cargarProd() {
+    var v = SALA.visita;
     API.get({ accion: 'pozoEquipo', token: Sesion.token })
       .then(function (r) {
+        if (v !== SALA.visita) return;
         if (r && r.ok) { SALA.prod = r.items || []; SALA.prodError = ''; }
         else { SALA.prod = []; SALA.prodError = (r && r.message) || 'No se pudo leer el CRM.'; }
       })
-      .catch(function (e) { SALA.prod = []; SALA.prodError = (e && e.message) || 'Error de conexión.'; })
-      .then(pintarProd);
+      .catch(function (e) { if (v === SALA.visita) { SALA.prod = []; SALA.prodError = (e && e.message) || 'Error de conexión.'; } })
+      .then(function () { if (v === SALA.visita) pintarProd(); });
   }
 
   /*
@@ -4597,6 +4655,7 @@ var Equipo = (function () {
     alClic: alClic,
     /** Al entrar a una sala: la lista de ahora y la producción del equipo. */
     entrarSala: function () {
+      SALA.visita++;
       vaciar('sala');
       CTX.sala = nuevo('equipoLista');
       UI.id('salaPestanas').removeAttribute('data-listo');
@@ -4609,6 +4668,7 @@ var Equipo = (function () {
       SALA.timer = setInterval(refrescar, REFRESCO_MS);
     },
     salirSala: function () {
+      SALA.visita++;
       apagarRefrescos();
       vaciar('sala');   // lo tildado y sin mandar sale ahora: irse no lo pierde
       CTX.sala = nuevo('equipoLista');
@@ -6927,6 +6987,8 @@ var Calendario = (function () {
           '<div class="cal-fila-meta">' +
             '<span class="chip ' + chipCls + '">' + UI.esc(desc) + '</span>' +
             durMeta +
+            // La extra que reemplaza a una de ingreso cancelada (31-dic-2026): lo dice el servidor.
+            (x.reemplaza === true ? '<span class="cal-reemplaza" data-cal-reemplaza>Reemplaza a la de ingreso: toma asistencia</span>' : '') +
           '</div>' +
         '</div>' +
         (acc ? '<div class="cal-fila-acc">' + acc + '</div>' : '') +
